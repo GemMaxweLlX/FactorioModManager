@@ -1,0 +1,1392 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Моды — Factorio Mod Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --frame:#313031;
+  --frame-hi:#4b4a4b;
+  --deep:#242324;
+  --row:#2c2b2c;
+  --row-line:#151415;
+  --text:#ffffff;
+  --text2:#c8c8c8;
+  --dim:#8f8f8f;
+  --heading:#ffe6c0;
+  --btn:#8e8e8e;
+  --btn-hover:#e39827;
+  --btn-press:#f1be64;
+  --sel:#f7c169;
+  --sel-line:#c98c2c;
+  --green:#5eb663;
+  --green-hi:#6ccf72;
+  --red:#fe5a5a;
+  --link:#8ec5ff;
+  --req:#ff8080;
+  --opt:#f0a84a;
+  --ok:#8fe08f;
+  --bar:#33cc33;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  color:var(--text);font:400 14px/1.35 "Titillium Web","Segoe UI",sans-serif;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(90,70,40,.55) 0 3px, transparent 4px) 0 0/37px 41px,
+    radial-gradient(circle at 70% 60%, rgba(25,18,10,.55) 0 4px, transparent 5px) 0 0/53px 47px,
+    radial-gradient(circle at 40% 80%, rgba(120,95,60,.35) 0 2px, transparent 3px) 0 0/29px 31px,
+    #4a3a28;
+  display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none;
+}
+.ver-label{font-size:13px;color:#fff;text-shadow:1px 1px 0 #000;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* верхняя полоса окна без рамки: за неё окно таскается по экрану, справа — кнопки окна */
+#topbar{position:fixed;left:0;right:0;top:0;height:26px;z-index:40;display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;user-select:none}
+#topbar .tb-sp{flex:1;align-self:stretch}
+body.framed #topbar{background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,0))}
+
+#wctl{display:flex;gap:3px}
+#wctl[hidden]{display:none}
+#wctl .icon-btn{width:24px;height:20px}
+
+/* ================= window frame ================= */
+.win{
+  position:relative;margin:30px 3vw 10px;width:min(1260px,94vw);flex:1;min-height:0;
+  display:flex;flex-direction:column;
+  background:var(--frame);padding:6px 10px 10px;
+  box-shadow:0 0 0 1px #000, inset 0 1px 0 #5a595a, inset 1px 0 0 #444, inset -1px 0 0 #222, 4px 4px 0 rgba(0,0,0,.55);
+}
+.win-title{display:flex;align-items:center;gap:8px;height:32px;flex:none;padding:0 2px}
+.win-title h1{margin:0;font-size:16px;font-weight:700;color:var(--heading)}
+.win-title .sp{flex:1}
+.icon-btn{
+  width:26px;height:26px;display:grid;place-items:center;cursor:pointer;border:none;padding:0;
+  background:var(--btn);color:#111;font:700 15px "Titillium Web","Segoe UI",sans-serif;
+  box-shadow:inset 0 2px 0 #c5c5c5, inset 0 -2px 0 #5a5a5a, 0 0 0 1px #000;
+}
+.icon-btn:hover{background:var(--btn-hover)}
+.icon-btn.close:hover{background:var(--red)}
+.icon-btn svg{width:15px;height:15px}
+
+.cols{flex:1;display:flex;gap:10px;min-height:0}
+.left{flex:1.05;display:flex;flex-direction:column;min-width:0}
+.right{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+
+/* panel with inset look */
+.panel{
+  background:#2a292a;display:flex;flex-direction:column;min-height:0;
+  box-shadow:0 0 0 1px #0d0c0d, inset 0 1px 0 #444344, 0 1px 0 #3d3c3d;
+}
+.inset{
+  background:var(--deep);
+  box-shadow:inset 0 0 0 1px #0a090a, inset 0 2px 0 #000;
+}
+
+/* ================= tabs ================= */
+.tabbar{display:flex;gap:2px;padding:8px 8px 0;flex:none;align-items:flex-end}
+.tab{
+  font:600 13px "Titillium Web","Segoe UI",sans-serif;border:none;cursor:pointer;padding:3px 10px;min-height:26px;white-space:nowrap;
+  background:var(--btn);color:#000;
+  box-shadow:inset 0 2px 0 #c5c5c5, inset 0 -2px 0 #5d5d5d, 0 0 0 1px #000;
+}
+.tab:hover,.tab.on:hover{background:#f7c169;color:#000}
+.tab.on{background:#3d3c3d;color:#fff;box-shadow:inset 0 2px 0 #5a595a, 0 0 0 1px #000;min-height:29px;padding-bottom:5px}
+.tab .badge{display:inline-block;margin-left:5px;padding:0 5px;font-size:11px;font-weight:700;line-height:15px;background:#f3b13b;color:#000;border-radius:2px;vertical-align:1px}
+.tab-body{flex:1;display:flex;gap:6px;min-height:0;margin:0 8px 8px;background:#3d3c3d;padding:6px;box-shadow:0 0 0 1px #000}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.side{width:214px;flex:none;overflow-y:auto;background:#1d1c1d;box-shadow:inset 0 0 0 1px #000;padding:6px 8px;font-size:13px}
+.side h4{margin:6px 0 2px;font-size:13px;color:var(--heading);font-weight:700}
+.side .it:hover{background:var(--sel);color:#000}.side .it:hover .n small{color:#3d2a0a}
+.side .it{display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer}
+.side .it .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side .it .n small{color:#d9d9d9;font-size:10px;margin-left:3px}
+.side .it.ex .n{color:#777;text-decoration:line-through}
+.side .ban{width:14px;height:14px;border-radius:50%;border:2px solid #9a9a9a;position:relative;flex:none;cursor:pointer}
+.side .ban::after{content:"";position:absolute;left:-1px;right:-1px;top:4px;height:2px;background:#9a9a9a;transform:rotate(-45deg)}
+.side .ban:hover,.side .it.ex .ban{border-color:#f3a93a}.side .ban:hover::after,.side .it.ex .ban::after{background:#f3a93a}
+.side select{width:100%;margin:2px 0 4px}
+.cards{background:#1d1c1d}
+.card{display:grid;grid-template-columns:56px 1fr;gap:4px 8px;padding:6px 8px;border-bottom:2px solid var(--row-line);background:var(--row);cursor:pointer}
+.card:hover{background:var(--sel);color:#000}
+.card:hover .ti,.card:hover .ti .ve,.card:hover .au,.card:hover .su,.card:hover .ft,.card:hover .ft .sa,.card:hover .ft .inst{color:#1a1000}
+.card:hover mark{background:#ffe08a}
+.card.sel{background:var(--sel);color:#000}
+.card .th{width:56px;height:56px;background:#141314;box-shadow:0 0 0 1px #000;object-fit:cover;grid-row:span 2}
+.card .th.none{display:grid;place-items:center;color:#555;font-weight:700;font-size:20px}
+.card .ti{font-weight:700;color:var(--heading);font-size:13px;line-height:1.25}
+.card .ti .ve{color:#fff;font-weight:600;margin-left:6px}
+.card .au{color:var(--opt);font-size:12px;font-weight:600}
+.card .su{font-size:12px;color:#ddd;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card .ft{grid-column:1/-1;display:flex;gap:16px;font-size:12px;font-weight:600;color:#e8e8e8;margin-top:2px;align-items:center}
+.card .ft .sa{margin-left:auto;color:#fff}
+.card .ft .inst{color:var(--ok)}
+.card.sel .ti,.card.sel .ti .ve,.card.sel .au,.card.sel .su,.card.sel .ft,.card.sel .ft .sa,.card.sel .ft .inst{color:#1a1000}
+mark{background:#7a6516;color:inherit;padding:0 1px}
+/* заглушка превью, как в игре */
+.th.miss{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#2b2a2b;box-shadow:inset 0 0 0 2px #1a191a,0 0 0 1px #000;color:#6e6d6e;font:700 9px/1.05 "Lilittium","Titillium Web",sans-serif;text-align:center}
+.th.miss svg{width:16px;height:16px;fill:#6e6d6e}
+.thumb.none{flex-direction:column}
+.sa-ico{color:#b98cff}
+.card.sel mark{background:#ffe08a}
+.pages{display:flex;gap:3px;margin-left:auto}
+.pages .btn{min-width:26px;padding:0 6px}
+.pages .btn.cur{background:#f3b13b}
+.icon-btn.trash{background:var(--red);box-shadow:inset 0 2px 0 #ffadad, inset 0 -2px 0 #a52b2b, 0 0 0 1px #000}
+.icon-btn.trash:hover{background:#ff7d7d}
+
+/* ================= toolbar ================= */
+.tools{display:flex;align-items:center;gap:6px;padding:0 0 6px;flex:none;flex-wrap:wrap}
+.tools .sp{flex:1}
+.tools .info{font-size:13px;color:var(--text2)}
+input[type=text],input[type=search],input[type=password],select,textarea{
+  font:400 14px "Titillium Web","Segoe UI",sans-serif;color:#000;background:#9f9f9f;border:none;outline:none;
+  padding:1px 7px;min-height:26px;
+  box-shadow:inset 0 2px 0 #555, 0 0 0 1px #000;
+}
+select{padding-right:4px;cursor:pointer}
+input:focus,textarea:focus{background:#e0e0e0}
+textarea{width:100%;resize:vertical;min-height:200px;font-family:Consolas,monospace;font-size:12px;user-select:text}
+.search{width:150px}
+.search-btn{background:#f0b44c;box-shadow:inset 0 2px 0 #ffd890, inset 0 -2px 0 #9d6a14, 0 0 0 1px #000}
+.search-btn:hover{background:#ffc867}
+
+.btn{
+  font:600 14px "Titillium Web","Segoe UI",sans-serif;cursor:pointer;border:none;white-space:nowrap;
+  background:var(--btn);color:#000;padding:1px 12px;min-height:26px;
+  box-shadow:inset 0 2px 0 #c5c5c5, inset 0 -2px 0 #5d5d5d, inset 1px 0 0 #aaa, inset -1px 0 0 #6a6a6a, 0 0 0 1px #000;
+}
+.btn:hover{background:var(--btn-hover)}
+.btn:active{background:var(--btn-press);box-shadow:inset 0 2px 0 #6b4a14, 0 0 0 1px #000}
+.btn.on{background:#d0d0d0}
+.btn.green{background:var(--green);box-shadow:inset 0 2px 0 #9be29f, inset 0 -2px 0 #2c7431, 0 0 0 1px #000}
+.btn.green:hover{background:var(--green-hi)}
+.btn.red{background:var(--red);box-shadow:inset 0 2px 0 #ffadad, inset 0 -2px 0 #a52b2b, 0 0 0 1px #000}
+.btn.red:hover{background:#ff7d7d}
+.btn.btn:disabled{background:#5a5a5a;color:#2a2a2a;cursor:default;box-shadow:inset 0 1px 0 #6e6e6e, 0 0 0 1px #000}
+
+/* ================= table ================= */
+.table{flex:1;overflow-y:scroll;min-height:0;background:#1d1c1d;box-shadow:inset 0 0 0 1px #000}
+.table::-webkit-scrollbar,.scroll::-webkit-scrollbar{width:12px}
+.table::-webkit-scrollbar-track,.scroll::-webkit-scrollbar-track{background:#1a191a;box-shadow:inset 1px 0 0 #000}
+.table::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:#7e7e7e;box-shadow:inset 0 1px 0 #b5b5b5, inset 0 -1px 0 #4a4a4a, 0 0 0 1px #000}
+.table::-webkit-scrollbar-thumb:hover,.scroll::-webkit-scrollbar-thumb:hover{background:var(--btn-hover)}
+.tr{display:grid;align-items:stretch;min-height:21px;cursor:pointer;background:var(--row);border-bottom:2px solid var(--row-line)}
+.tr > div{display:flex;align-items:center;padding:0 7px;min-width:0;border-right:2px solid var(--row-line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr > div:last-child{border-right:none}
+.tr > .c{justify-content:center;padding:0}
+.tr > .v{justify-content:center;font-size:13px}
+.tr .ell{overflow:hidden;text-overflow:ellipsis}
+.tr:hover,.tr.sel{background:var(--sel);color:#000;box-shadow:inset 0 0 0 1px var(--sel-line)}
+.tr:hover > div{border-right-color:var(--sel-line)}
+.tr:hover .dim,.tr:hover .newv,.tr:hover .bad,.tr:hover .okc,.tr.off:hover .nm,.tr.off:hover .v{color:#3d2a0a}
+.tr.sel{background:var(--sel);color:#000;box-shadow:inset 0 0 0 1px var(--sel-line)}
+.tr.sel > div{border-right-color:var(--sel-line)}
+.tr.sel .dim,.tr.sel .newv,.tr.sel .bad,.tr.sel .okc{color:#3d2a0a}
+.tr.off .nm,.tr.off .v{color:#8a8a8a}
+.chk:disabled{opacity:.6;cursor:default}
+.tr.sel.off .nm{color:#4a3a1a}
+.tr .dirty{color:var(--opt);margin-left:6px;font-weight:700}
+.newv{color:var(--ok)}
+.bad{color:var(--req)}
+.okc{color:var(--ok)}
+.dim{color:var(--dim)}
+.empty{padding:40px 20px;text-align:center;color:var(--dim)}
+.empty b{color:var(--heading)}
+.tr.th{position:sticky;top:0;z-index:2;background:#262526;font-weight:700;font-size:12px;cursor:default;min-height:23px}
+.tr.th:hover{background:#262526;color:#fff;box-shadow:none}
+.tr.th:hover > div{border-right-color:var(--row-line)}
+.tr.th .sortable{cursor:pointer}.tr.th .sortable:hover{color:var(--btn-hover)}
+.grid-manage{grid-template-columns:40px 1fr 96px}
+.tr.th .c.sortable{gap:3px;justify-content:flex-start;padding-left:4px}
+.tr.th .arw{display:inline-block;width:10px;font-size:10px;color:#fff;text-shadow:0 0 2px #000}.tr.th .arw.on{color:#ffa200}.tr.th .sortable:hover .arw{color:var(--btn-hover)}
+.chk:indeterminate{background:var(--fx-control)}
+.chk:indeterminate::after{content:"";position:absolute;left:4px;right:4px;top:6px;height:2.5px;background:#282728}
+.grid-upd{grid-template-columns:26px 1fr 124px 108px}
+.grid-browse{grid-template-columns:1fr 80px 96px}
+.grid-packs{grid-template-columns:26px 1fr 90px}
+.grid-edit{grid-template-columns:26px 1fr 96px}
+.pager{display:flex;align-items:center;gap:10px;padding-top:6px;font-size:13px;color:var(--text2);flex:none}
+
+/* checkbox */
+.chk{appearance:none;-webkit-appearance:none;margin:0;width:14px;height:14px;cursor:pointer;flex:none;position:relative;
+  background:#4a494a;box-shadow:inset 0 1px 0 #333, 0 0 0 1px #000}
+.chk:hover{background:#f5c46e}
+.chk:checked{background:#f3a93a;box-shadow:inset 0 1px 0 #ffd48a, inset 0 -1px 0 #9c6312, 0 0 0 1px #000}
+.chk:checked::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #2a1a00;border-width:0 2px 2px 0;transform:rotate(45deg)}
+label.opt{display:flex;align-items:center;gap:8px;cursor:pointer;margin:6px 0}
+
+/* ================= details ================= */
+.det{flex:1}
+.det-head{display:flex;align-items:center;gap:6px;padding:7px 8px;flex:none;background:#3d3c3d;box-shadow:inset 0 -2px 0 #000}
+.det-head h2{margin:0;flex:1;font-size:14px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.det-body{flex:1;overflow-y:auto;min-height:0;padding:8px;user-select:text}
+.det-top{display:flex;gap:10px;margin-bottom:10px}
+.det-top .desc{flex:1;font-size:13px;color:#e8e8e8;white-space:pre-wrap;word-wrap:break-word;line-height:1.4}
+.thumb{width:110px;height:110px;flex:none;background:#2b2a2b;box-shadow:0 0 0 1px #000, inset 0 0 0 2px #444;display:grid;place-items:center;object-fit:cover}
+.thumb.none{color:#6f6f6f;font-weight:700;font-size:15px;text-align:center;line-height:1.1}
+.thumb.none svg{width:24px;height:24px;display:block;margin:0 auto 4px;fill:#6f6f6f}
+.props{display:grid;grid-template-columns:124px 1fr;background:#1d1c1d;box-shadow:0 0 0 1px #000}
+.props > div{padding:4px 8px;background:var(--row);border-bottom:2px solid var(--row-line);font-size:13px;min-width:0;word-wrap:break-word}
+.props > .k{border-right:2px solid var(--row-line);color:#e8e8e8}
+a{color:var(--link);text-decoration:underline;cursor:pointer}
+a:hover{color:#bfe0ff}
+.deps{display:flex;flex-direction:column;gap:3px}
+.dep{display:flex;align-items:center;gap:6px}
+.dep i{width:13px;height:13px;flex:none;background:#8e8e8e;box-shadow:0 0 0 1px #000;position:relative}
+.dep i::after{content:"";position:absolute;left:3px;right:3px;top:5px;height:2px;background:#222}
+.dep.have i{background:#1d1c1d}.dep.have i::after{display:none}
+.dep.req{color:var(--req)} .dep.opt{color:var(--opt)} .dep.inc{color:var(--req);text-decoration:line-through}
+.changelog{font:12px/1.45 Consolas,monospace;white-space:pre-wrap;color:#dcdcdc;margin:0}
+.changelog .vh{color:var(--heading);font-weight:700}
+.changelog .new{color:var(--ok)}
+.det-actions:empty{display:none}
+.det-actions{display:flex;gap:6px;flex-wrap:wrap;padding:8px;flex:none;border-top:2px solid #000;background:#333233}
+
+/* ================= progress ================= */
+.prog{flex:none;padding:8px}
+.prog-head{display:flex;align-items:center;gap:8px;min-height:28px}
+.prog-head .t{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog-head .t span{font-weight:400}
+.pbar{margin-top:8px;height:22px;position:relative;background:#1b1a1b;box-shadow:inset 0 0 0 1px #000, inset 0 2px 0 #000}
+.pbar > i{position:absolute;left:1px;top:1px;bottom:1px;background:var(--bar);box-shadow:inset 0 2px 0 #7cf07c, inset 0 -2px 0 #1f8a1f}
+.pbar > b{position:absolute;right:8px;top:0;line-height:22px;font-size:13px;font-weight:600;text-shadow:1px 1px 0 #000}
+.pbar.err > i{background:#d84444;box-shadow:inset 0 2px 0 #ff8a8a, inset 0 -2px 0 #8a1f1f}
+
+/* ================= bottom bar ================= */
+.bottom{display:flex;align-items:center;gap:10px;margin-top:10px;padding:6px;background:#2a292a;box-shadow:0 0 0 1px #000, inset 0 1px 0 #444;flex:none}
+.bottom .warns{flex:1;font-size:13px;color:#ffcf5a;font-weight:600;display:flex;gap:16px;justify-content:center;overflow:hidden;white-space:nowrap}
+.arrow{font:700 15px "Titillium Web","Segoe UI",sans-serif;border:none;cursor:pointer;min-height:30px;padding:0 22px;color:#000}
+.arrow.back{clip-path:polygon(12px 0,100% 0,100% 100%,12px 100%,0 50%);padding-left:26px;background:linear-gradient(#a8a8a8,#7c7c7c)}
+.arrow.back:hover{background:linear-gradient(#f3b04a,#d98a16)}
+.arrow.go{clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%);padding-right:28px;background:linear-gradient(#76cf7b,#4aa64f)}
+.arrow.go:hover{background:linear-gradient(#8ee893,#5bbd60)}
+.arrow.go:disabled{background:linear-gradient(#24502a,#1b3f20);color:#4f9a55;cursor:default}
+
+/* ================= modal / toast ================= */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:50}
+.modal-bg.show{display:flex}
+.modal{width:min(620px,94vw);max-height:90vh;display:flex;flex-direction:column;background:var(--frame);padding:6px 10px 10px;box-shadow:0 0 0 1px #000, inset 0 1px 0 #5a595a, 4px 4px 0 rgba(0,0,0,.6)}
+.modal .mbody{overflow-y:auto;padding:12px;margin:4px 0 10px;user-select:text;font-size:14px;line-height:1.45}
+.modal .macts{display:flex;justify-content:space-between;gap:8px}
+.field{display:grid;grid-template-columns:150px 1fr auto auto;gap:6px;align-items:center;margin-bottom:8px}
+.field > label{color:#e8e8e8;font-weight:600}
+.field input{width:100%}
+.hint{font-size:12px;color:var(--dim);margin:-4px 0 10px 156px}
+.hint code{color:var(--heading)}
+.sect{color:var(--heading);font-weight:700;margin:14px 0 8px}
+.sect:first-child{margin-top:0}
+.toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:60;padding:8px 18px;background:#313031;box-shadow:0 0 0 1px #000, inset 0 1px 0 #5a595a, 3px 3px 0 rgba(0,0,0,.6);font-weight:600;display:none;max-width:80vw}
+.toast.show{display:block}
+.toast.err{color:var(--req)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #555;border-top-color:#f3b13b;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-1px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ================= FX LAYER: игровой вид чистым CSS (фаски из многослойных теней) ================= */
+@font-face{font-family:"Lilittium";src:url(/gui/font/Lilittium-Regular.ttf);font-weight:400}
+@font-face{font-family:"Lilittium";src:url(/gui/font/Lilittium-SemiBold.ttf);font-weight:600}
+@font-face{font-family:"Lilittium";src:url(/gui/font/Lilittium-Bold.ttf);font-weight:700}
+:root{
+  --fx-panel:#313031;--fx-panel-dark:#242324;--fx-panel-light:#414040;--fx-panel-even:#424142;--fx-panel-odd:#3b3a3b;
+  --fx-gold:#ffe6c0;--fx-orange:#e39827;--fx-orange-pressed:#f1be64;--fx-control:#8e8e8e;--fx-control-focus:#f0dab4;
+  --fx-text-soft:#d7d3ca;--fx-disabled:#818181;--fx-sh:#000;
+  --fx-frame-shadow:1px 0 0 rgba(0,0,0,.82),0 1px 0 rgba(0,0,0,.9),3px 3px 5px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.18),inset 1px 0 0 rgba(255,255,255,.06),inset -1px 0 0 rgba(0,0,0,.56),inset 0 -1px 0 rgba(0,0,0,.72);
+  --fx-inset:inset 0 0 3px 0 #000,0 -2px 2px -1px #000,-2px 0 2px -2px #0f0d0c,2px 0 2px -2px #0f0d0c,0 2px 2px -2px #ebe6e4;
+}
+body,.btn,.tab,.icon-btn,input,select,textarea,.arrow{font-family:"Lilittium","Titillium Web","Segoe UI",sans-serif}
+*{border-radius:0}
+.ban,.side .ban,.spin{border-radius:50%}
+
+/* окно и панели */
+.win,.modal{background:var(--fx-panel);border:1px solid #0d0d0d;box-shadow:var(--fx-frame-shadow)}
+.win-title h1,#m-title{color:var(--fx-gold);font-size:19px}
+.win-title .sp{height:24px;margin:0 8px;background:repeating-linear-gradient(90deg,#2a2a2a 0 1px,#2d2c2d 1px 2px,#2b2a2b 2px 3px,#383738 3px 4px,#3b3a3b 4px 5px,#383738 5px 6px)}
+.panel,.bottom{background:var(--fx-panel);border:1px solid #0d0d0d;box-shadow:var(--fx-frame-shadow)}
+.tab-body{background:#403f40;border:1px solid #0a0909;box-shadow:inset 0 -1px 0 rgba(255,255,255,.2),inset 0 -2px 0 rgba(0,0,0,.62),inset 0 2px 2px rgba(0,0,0,.58),inset 1px 0 0 rgba(0,0,0,.46),inset -1px 0 0 rgba(0,0,0,.66)}
+.table,.side,.inset,.props,.det-body .changelog,.modal .mbody{background-color:var(--fx-panel-dark);border:4px solid #171514;box-shadow:var(--fx-inset)}
+.det-head{background:var(--fx-panel-light);box-shadow:inset 0 -2px 0 #000,inset 0 1px 0 rgba(255,255,255,.12)}
+.det-head h2{color:var(--fx-gold)}
+.det-actions{background:var(--fx-panel)}
+
+/* строки списков как таблица игры */
+.tr{background:var(--fx-panel-odd);border-bottom:0;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35)}
+.tr:nth-child(even){background:var(--fx-panel-even)}
+.tr > div{border-right:1px solid rgba(0,0,0,.45)}
+.tr:hover,.tr.sel{background:var(--fx-orange-pressed);color:#000;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35)}
+.tr.sel{background:#f7c169}
+.tr.th,.tr.th:hover{background:#242324;color:#fff;box-shadow:inset 0 0 4px 0 #2d2d2d,0 2px 2px -2px #000}
+.props > div{background:var(--fx-panel-light);border-bottom:0;box-shadow:inset 0 0 4px 0 #2d2d2d,0 -2px 2px -1px #888,-2px 0 2px -2px #000,2px 0 2px -2px #000,0 2px 2px -2px #000}
+.props > .k{color:var(--fx-gold);border-right:0}
+.card{background:var(--fx-panel-odd);border-bottom:0;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35)}
+.card:nth-child(even){background:var(--fx-panel-even)}
+.card:hover,.card.sel{background:var(--fx-orange-pressed)}
+
+/* кнопки */
+.btn,.icon-btn{
+  background:var(--fx-control);color:#000;border:0;
+  box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 10px 2px -8px #e3e3e3,inset 0 10px 2px -8px #282828,inset 0 -9px 2px -8px #000,0 0 4px 0 #000;
+}
+.btn:hover,.icon-btn:hover,.search-btn:hover{
+  background:var(--fx-orange);filter:drop-shadow(0 0 2px #f9b44b);
+  box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 9px 2px -8px #fff,inset 0 8px 4px -8px #000,inset 0 -8px 4px -8px #000,inset 0 -9px 2px -8px #432400,0 0 4px 0 #000,inset 0 0 4px 2px #f9b44b;
+}
+.btn:active,.icon-btn:active{
+  background:var(--fx-orange-pressed);filter:none;
+  box-shadow:inset 0 10px 2px -8px #000,inset 0 9px 2px -8px #000,inset 8px 0 4px -8px #563a10,inset -8px 0 4px -8px #563a10,inset 0 -8.5px 0 -8px #563a10,0 0 4px 0 #000;
+}
+.btn.on{background:var(--fx-orange-pressed)}
+.btn.btn:disabled{
+  color:var(--fx-disabled);background:#3d3d3d;filter:none;
+  box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 8px 4px -8px #000,inset 0 -6px 4px -8px #818181,inset 0 -8px 4px -8px #000,0 0 4px 0 #000;
+}
+.btn.green{background:#5eb663;box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 10px 2px -8px #95df99,inset 0 10px 2px -8px #163218,inset 0 -9px 2px -8px #000,0 0 4px 0 #000}
+.btn.green:hover{background:#92e897;filter:drop-shadow(0 0 2px #34be3c);box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 9px 2px -8px #cdf1cf,inset 0 8px 4px -8px #000,inset 0 -8px 4px -8px #000,inset 0 -9px 2px -8px #432400,0 0 4px 0 #000,inset 0 0 4px 2px #34be3c}
+.btn.red,.icon-btn.trash{background:#fe5a5a;box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 10px 2px -8px #fda1a1,inset 0 10px 2px -8px #8b0101,inset 0 -9px 2px -8px #000,0 0 4px 0 #000}
+.btn.red:hover,.icon-btn.trash:hover,.icon-btn.close:hover{background:#ff9b9b;filter:drop-shadow(0 0 2px #c35353);box-shadow:inset 8px 0 4px -8px #000,inset -8px 0 4px -8px #000,inset 0 9px 2px -8px #f8eaea,inset 0 8px 4px -8px #000,inset 0 -8px 4px -8px #000,inset 0 -9px 2px -8px #432400,0 0 4px 0 #000,inset 0 0 4px 2px #c35353}
+.pages .btn.cur,.search-btn.on{background:var(--fx-orange-pressed)}
+#tools .search{width:200px;background:var(--fx-control-focus)}
+
+/* вкладки */
+.tabbar{gap:0}
+.tab{
+  color:#1d1c1d;background:var(--fx-control);border:0;border-radius:4px 4px 0 0;padding:4px 14px;min-height:30px;
+  box-shadow:inset 0 4px 1px -2px #c5c5c5,inset 0 4px 1px -2px #888,inset 0 -4px 1px -2px #2d2d2d,inset 4px 0 1px -2px #7a7a7a,inset -4px 0 1px -2px #372f2a;
+}
+.tab:hover:not(.on){background:var(--fx-orange);color:#1d1c1d;box-shadow:inset 0 4px 1px -2px #d4c5ae,inset 0 4px 1px -2px #cf994b,inset 0 -4px 1px -2px #4a300c,inset 4px 0 1px -2px #8b6325,inset -4px 0 1px -2px #4a300c,0 0 8px var(--fx-orange)}
+.tab.on,.tab.on:hover{position:relative;z-index:1;color:var(--fx-gold);background:#403f40;min-height:32px;
+  box-shadow:inset 0 4px 1px -2px #686665,inset 4px 0 1px -2px rgba(0,0,0,.7),inset -4px 0 1px -2px #262220,0 6px 4px #403f40,0 0 4px #101010}
+.tab .badge{border-radius:2px;background:#000;color:var(--fx-orange)}
+.tab.on .badge{background:var(--fx-orange);color:#000}
+
+/* поля ввода */
+input[type=text],input[type=search],input[type=password],select,textarea{
+  color:#000;background:var(--fx-control);border:0;border-radius:4px;
+  box-shadow:inset 0 4px 1px -2px #000,inset 0 -4px 1px -2px #c5c5c5,inset 2px 0 1px 0 #5f5f5f,inset -2px 0 1px 0 #5f5f5f,inset 0 -2px 2px 0 #5f5f5f,0 0 4px 1px #2e2521;
+}
+input:focus,select:focus,textarea:focus{
+  background:var(--fx-control-focus);outline:none;
+  box-shadow:inset 0 4px 2px -2px #000,inset 0 -1px 1px 0 #74624b,inset 0 -4px 2px -2px #e0e0e0,inset 2px 0 2px 0 #a6885c,inset -2px 0 2px 0 #a6885c,0 0 4px 1px #2e2521;
+}
+
+/* чекбоксы */
+.chk{width:16px;height:15px;background:var(--fx-control);box-shadow:inset 0 4px 2.5px -2.5px #111,inset 2px 0 2px 0 #323232,inset -2px 0 2px 0 #323232,inset 0 -1px 1px 0 #fff,inset 0 -4px 2px -2px #8e8e8e,0 0 4px 1px #2e2521}
+.chk:hover,.chk:checked{background:var(--fx-orange);box-shadow:inset 0 4px 2px -2px #412a07,inset 2px 0 2px 0 #5a3c10,inset -2px 0 2px 0 #5a3c10,inset 0 -2px 2px 0 #d0ae79,inset 0 -2px 4px 0 #c78627,0 0 4px 1px #786b4f}
+.chk:checked::after{left:6px;top:2px;width:2px;height:6px;border:solid #282728;border-width:0 2.5px 2.5px 0}
+.chk:disabled{background:var(--fx-panel)}
+
+/* полоса загрузки */
+.pbar{background:#1b1a1b;border:0;box-shadow:inset 0 2px 3px -1px #111,inset 0 -2px 2px -1px #4b4545,0 0 0 1px #000}
+.pbar > i{background:#33cc33;box-shadow:inset 0 2px 1px -1px #9ff59f,inset 0 -2px 1px -1px #1a7a1a}
+.pbar.busy > i{background:repeating-linear-gradient(-45deg,#2f8f2f 0 10px,#3fbf3f 10px 20px);background-size:28px 28px;animation:fxbusy .8s linear infinite}
+.pbar > b{max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes fxbusy{to{background-position:28px 0}}
+
+/* стрелки внизу */
+.arrow.back{background:var(--fx-control)}
+.arrow.back:hover{background:var(--fx-orange);filter:drop-shadow(0 0 2px #f9b44b)}
+.arrow.go{background:#5eb663}
+.arrow.go:hover{background:#92e897;filter:drop-shadow(0 0 2px #34be3c)}
+
+/* прокрутка */
+.table::-webkit-scrollbar-track,.scroll::-webkit-scrollbar-track{background:#333030;box-shadow:inset 0 2px 3px -1px #111,inset 0 -2px 2px -1px #4b4545}
+.table::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:#828282;box-shadow:inset 0 2px 3px -1px #fff,inset 0 -2px 2px -1px #111}
+.table::-webkit-scrollbar-thumb:hover,.scroll::-webkit-scrollbar-thumb:hover{background:var(--fx-orange)}
+.toast{background:var(--fx-panel);border:1px solid #0d0d0d;box-shadow:var(--fx-frame-shadow)}
+@media (max-width:900px){
+  .win{margin:24px 0 0;width:100%}
+  .cols{flex-direction:column;overflow-y:auto}
+  .left{min-height:420px}
+  .tabbar{flex-wrap:wrap}
+  .field{grid-template-columns:1fr}
+  .hint{margin-left:0}
+}
+/* ================= ФОН: картинка главного меню игры / живой фон ================= */
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden;display:none;pointer-events:none}
+body.bg-image #bg,body.bg-live #bg{display:block}
+body.dragging,body.dragging *{cursor:move !important;user-select:none}
+#bg .bg-img{position:absolute;inset:-6%;background:#1a1919 url(/gui/background.jpg) center/cover no-repeat}
+#bg .bg-shade{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.15) 40%,rgba(0,0,0,.55) 100%)}
+#bg .bg-smoke{position:absolute;inset:-30%;opacity:0;
+  background:radial-gradient(ellipse 22% 14% at 30% 40%,rgba(210,210,210,.16),transparent 70%),
+             radial-gradient(ellipse 28% 18% at 70% 60%,rgba(200,200,200,.13),transparent 70%),
+             radial-gradient(ellipse 18% 12% at 55% 25%,rgba(220,220,220,.12),transparent 70%)}
+body.bg-live #bg .bg-img{animation:bgPan 70s ease-in-out infinite alternate}
+body.bg-live #bg .bg-smoke{opacity:1}
+body.bg-live #bg .s1{animation:bgSmoke 45s linear infinite}
+body.bg-live #bg .s2{animation:bgSmoke 65s linear infinite reverse;transform:scale(1.3)}
+@keyframes bgPan{0%{transform:scale(1.0) translate(0,0)}50%{transform:scale(1.08) translate(-2%,1%)}100%{transform:scale(1.12) translate(2%,-1.5%)}}
+@keyframes bgSmoke{0%{transform:translate(-8%,2%)}50%{transform:translate(6%,-3%)}100%{transform:translate(-8%,2%)}}
+@media (prefers-reduced-motion:reduce){body.bg-live #bg .bg-img,body.bg-live #bg .bg-smoke{animation:none}}
+body.bg-image,body.bg-live{background:#1a1919}
+</style>
+</head>
+<body>
+<div id="bg" aria-hidden="true"><div class="bg-img"></div><div class="bg-smoke s1"></div><div class="bg-smoke s2"></div><div class="bg-shade"></div></div>
+<div id="topbar">
+  <span class="ver-label" id="ver-label">Factorio Mod Manager</span>
+  <span class="tb-sp"></span>
+  <div id="wctl" hidden>
+    <button class="icon-btn" data-act="win-min" title="Свернуть"><svg viewBox="0 0 16 16"><path d="M3 11h10v2H3z" fill="#222"/></svg></button>
+    <button class="icon-btn close" data-act="win-close" title="Закрыть программу">✕</button>
+  </div>
+</div>
+
+<div class="win">
+  <div class="win-title">
+    <h1>Моды</h1><span class="sp"></span>
+    <button class="icon-btn" title="Открыть папку модов" data-act="open-mods">
+      <svg viewBox="0 0 16 16"><path d="M1 3h5l1.5 1.5H15V13H1z" fill="#222"/></svg></button>
+    <button class="icon-btn" title="Настройки" data-act="settings">
+      <svg viewBox="0 0 16 16"><path fill="#222" d="M7 0h2l.4 2.2 1.5.6 1.8-1.3 1.4 1.4-1.3 1.8.6 1.5L16 7v2l-2.2.4-.6 1.5 1.3 1.8-1.4 1.4-1.8-1.3-1.5.6L9 16H7l-.4-2.2-1.5-.6-1.8 1.3-1.4-1.4 1.3-1.8-.6-1.5L0 9V7l2.2-.4.6-1.5-1.3-1.8 1.4-1.4 1.8 1.3 1.5-.6zM8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg></button>
+  </div>
+
+  <div class="cols">
+    <div class="left panel">
+      <div class="tabbar">
+        <button class="tab on" data-tab="manage">Управление</button>
+        <button class="tab" data-tab="browse">Просмотр и установка</button>
+        <button class="tab" data-tab="updates">Обновления<span class="badge" id="b-upd">…</span></button>
+        <button class="tab" data-tab="packs">Модпаки<span class="badge" id="b-packs" style="display:none"></span></button>
+      </div>
+      <div class="tab-body">
+        <div class="side scroll" id="side" style="display:none"></div>
+        <div class="main">
+          <div class="tools" id="tools"></div>
+          <div class="table" id="table"></div>
+          <div class="pager" id="pager" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="panel det" id="det"></div>
+      <div class="panel prog" id="prog">
+        <div class="prog-head"><div class="t" id="prog-t">Загрузок нет</div>
+          <button class="btn red" id="prog-cancel" data-act="cancel" disabled>Отмена</button></div>
+        <div class="pbar" id="pbar"><i style="width:0"></i><b></b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <button class="arrow back" data-act="back" id="btn-back">Назад</button>
+    <div class="warns" id="warns"></div>
+    <button class="btn" data-act="launch">▶ Запустить Factorio</button>
+    <button class="arrow go" data-act="confirm" id="btn-confirm" disabled>Подтвердить</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="mbg"><div class="modal">
+  <div class="win-title"><h1 id="m-title"></h1><span class="sp"></span></div>
+  <div class="mbody inset" id="m-body"></div>
+  <div class="macts" id="m-acts"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ================================================================ state
+const S = {
+  sOpen:{}, updSort:{key:'name',dir:1}, manSort:{key:'name',dir:1},
+  tab:'manage', mods:[], by:new Map(), cfg:{}, pending:{}, updates:null, checking:false, updSel:new Set(),
+  sel:{manage:null, browse:null, updates:null, packs:null}, mode:'info',
+  q:{manage:'', browse:'', updates:'', packs:''}, filter:'all',
+  portal:{page:1,pages:1,total:0,items:[],loaded:false,fv:null,sort:'relevancy',game:true,cin:new Set(),cout:new Set(['internal']),tin:new Set(),tout:new Set(),ein:new Set(),eout:new Set(),bm:false,dep:false,hide:false,categories:{},tags:{},expansions:{},searchOpen:false},
+  packs:[], packActive:null, packCurrent:[], editPack:null, editSet:null,
+  jobs:{jobs:[],batch:{total:0,done:0,errors:0},current:null,active:false}, lastDone:-1,
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BUILTIN = new Set(['base','core','space-age','quality','elevated-rails','recycler']);
+const DLC = ['space-age','quality','elevated-rails','recycler'];
+const vcmp = (a,b) => { a=String(a).split('.').map(Number); b=String(b).split('.').map(Number); for(let i=0;i<3;i++){ if((a[i]||0)!==(b[i]||0)) return (a[i]||0)-(b[i]||0);} return 0; };
+const fmt = n => n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);
+
+// ---------------------------------------------------------------- локализация
+// Интерфейс написан по-русски; для других языков переводчик заменяет русские фрагменты прямо на странице
+// (включая всё, что появляется позже: окна, уведомления, сообщения загрузок). Словари — i18n/<lang>.json.
+const LANGS = [['ru','Русский'],['en','English'],['uk','Українська'],['de','Deutsch'],['pl','Polski'],['es','Español']];
+const I18N = {lang:'ru', map:null, re:null, busy:false};
+const CYR = /[А-Яа-яЁё]/;
+const AGO_UNITS = [[/^(минуту|минуты|минут)$/,'mi'],[/^(час|часа|часов)$/,'h'],[/^(день|дня|дней)$/,'d'],[/^(месяц|месяца|месяцев)$/,'mo'],[/^(год|года|лет)$/,'y']];
+const AGO = {
+  en:{mi:n=>`${n} min ago`, h:n=>`${n} h ago`, d:n=>`${n} ${n==1?'day':'days'} ago`, mo:n=>`${n} ${n==1?'month':'months'} ago`, y:n=>`${n} ${n==1?'year':'years'} ago`},
+  uk:{mi:n=>`${n} хв тому`, h:n=>`${n} год тому`, d:n=>`${n} дн. тому`, mo:n=>`${n} міс. тому`, y:n=>`${n} р. тому`},
+  de:{mi:n=>`vor ${n} Min.`, h:n=>`vor ${n} Std.`, d:n=>`vor ${n} ${n==1?'Tag':'Tagen'}`, mo:n=>`vor ${n} ${n==1?'Monat':'Monaten'}`, y:n=>`vor ${n} ${n==1?'Jahr':'Jahren'}`},
+  pl:{mi:n=>`${n} min temu`, h:n=>`${n} godz. temu`, d:n=>`${n} ${n==1?'dzień':'dni'} temu`, mo:n=>`${n} mies. temu`, y:n=>`${n} ${n==1?'rok':'lat'} temu`},
+  es:{mi:n=>`hace ${n} min`, h:n=>`hace ${n} h`, d:n=>`hace ${n} ${n==1?'día':'días'}`, mo:n=>`hace ${n} ${n==1?'mes':'meses'}`, y:n=>`hace ${n} ${n==1?'año':'años'}`},
+};
+function T(s){ return I18N.map ? trText(s) : s; }
+function trText(s){
+  if(!I18N.map || !s || !CYR.test(s)) return s;
+  s = s.replace(/(\d+) ([А-Яа-яЁё]+) назад/g, (m,n,u)=>{ const k=AGO_UNITS.find(([re])=>re.test(u)); return k ? AGO[I18N.lang][k[1]](+n) : m; });
+  return s.replace(I18N.re, m => I18N.map[m] ?? m);
+}
+function trTree(root){
+  if(!I18N.map || !root) return;
+  I18N.busy = true;
+  try{
+    if(root.nodeType===3){ const v=trText(root.nodeValue); if(v!==root.nodeValue) root.nodeValue=v; return; }
+    // названия/описания модов и списки изменений не трогаем — они приходят из локализации самих модов
+    const SKIP='.nm,.desc,.changelog,.md,.ti,.au,.su,.notr';
+    const w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:n=>/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode?.nodeName)||!CYR.test(n.nodeValue)||n.parentElement?.closest(SKIP)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+    const nodes=[]; while(w.nextNode()) nodes.push(w.currentNode);
+    for(const n of nodes){ const v=trText(n.nodeValue); if(v!==n.nodeValue) n.nodeValue=v; }
+    const els = root.querySelectorAll ? [root, ...root.querySelectorAll('[title],[placeholder]')] : [];
+    for(const el of els) for(const a of ['title','placeholder']){ const v=el.getAttribute?.(a); if(v && CYR.test(v)){ const t=trText(v); if(t!==v) el.setAttribute(a,t); } }
+    if(CYR.test(document.title)) document.title = trText(document.title);
+  } finally { I18N.busy = false; }
+}
+async function setLanguage(lang){
+  try{ localStorage.setItem('fmm.lang', lang); }catch{}
+  if(lang==='ru' || !LANGS.some(l=>l[0]===lang)){ if(I18N.map){ location.reload(); } return; }
+  if(I18N.lang===lang && I18N.map) return;
+  if(I18N.map){ location.reload(); return; }  // текст уже переведён на другой язык — проще перезагрузить
+  try{
+    const map = await (await fetch(`/i18n/${lang}.json`)).json();
+    const keys = Object.keys(map).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+    I18N.re = new RegExp(`(?<![А-Яа-яЁё])(?:${keys.join('|')})(?![А-Яа-яЁё])`, 'g');
+    I18N.map = map; I18N.lang = lang;
+    document.documentElement.lang = lang;
+    trTree(document.body);
+  }catch(e){ console.warn('i18n', e); }
+}
+new MutationObserver(muts=>{
+  if(!I18N.map || I18N.busy) return;
+  for(const m of muts){
+    if(m.type==='characterData') trTree(m.target);
+    else if(m.type==='attributes') trTree(m.target);
+    else for(const n of m.addedNodes) trTree(n);
+  }
+}).observe(document.documentElement, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['title','placeholder']});
+try{ const saved=localStorage.getItem('fmm.lang'); if(saved && saved!=='ru') setLanguage(saved); }catch{}
+
+async function api(path, opts={}){
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(()=>({error:'Некорректный ответ сервера'}));
+  if(!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const get = p => api(p);
+const post = (p,b={}) => api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+
+function toast(msg, err=false){ const t=$('toast'); t.textContent=msg; t.className='toast show'+(err?' err':''); clearTimeout(toast.t); toast.t=setTimeout(()=>t.className='toast',3500); }
+function modal(title, html, buttons){
+  return new Promise(res=>{
+    $('m-title').textContent=title; $('m-body').innerHTML=html;
+    const acts=$('m-acts'); acts.innerHTML='';
+    buttons.forEach(([label,cls,val],i)=>{ const b=document.createElement('button'); b.className='btn '+(cls||''); b.textContent=label;
+      b.onclick=()=>{ const v = typeof val==='function' ? val() : val; if(v===undefined) return; close(v); }; acts.appendChild(b);
+      if(i===0 && buttons.length>1){ const sp=document.createElement('span'); sp.style.flex='1'; acts.appendChild(sp); } });
+    $('mbg').classList.add('show');
+    resetDrag(document.querySelector('#mbg .modal'));  // диалог каждый раз открывается по центру
+    function close(v){ $('mbg').classList.remove('show'); modal.cancel=null; res(v); }
+    modal.cancel = () => close(null);
+  });
+}
+const confirmBox = (title, html, yes='Подтвердить', danger=false) => modal(title, html, [['Отмена','',false],[yes, danger?'red':'green', true]]);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && modal.cancel) modal.cancel(); });
+
+// ================================================================ data
+async function loadState(){
+  try{
+    const st = await get('/api/state');
+    S.mods = st.mods; S.by = new Map(st.mods.map(m=>[m.name,m])); S.cfg = st.config; S.running = st.factorio_running; S.dirOk = st.mods_dir_exists;
+    for(const n of Object.keys(S.pending)) if(S.by.has(n) && S.by.get(n).enabled === S.pending[n]) delete S.pending[n];
+    if(!S.portal.fv) S.portal.fv = (S.cfg.factorio_versions||[])[0] || '';
+    renderAll();
+  }catch(e){ toast('Ошибка: '+e.message, true); }
+}
+async function loadPacks(){
+  try{ const r = await get('/api/packs'); S.packs=r.packs; S.packActive=r.active; S.packCurrent=r.current;
+    const b=$('b-packs'); b.textContent=S.packs.length; b.style.display=S.packs.length?'':'none';
+    if(S.tab==='packs'){ renderTable(); renderDetails(); } }catch(e){ toast(e.message,true); }
+}
+async function checkUpdates(silent){
+  if(S.checking) return; S.checking=true; $('b-upd').innerHTML='<span class="spin" style="width:9px;height:9px;border-width:2px"></span>';
+  if(S.tab==='updates') renderTools(), renderTable();
+  try{
+    S.updates = await post('/api/check_updates'); S.checkedAt = new Date();
+    S.updSel = new Set(Object.entries(S.updates).filter(([n,u])=>u.status==='update').map(([n])=>n));
+    if(!silent) toast(S.updSel.size ? `Найдено обновлений: ${S.updSel.size}` : 'Все моды актуальны');
+  }catch(e){ toast('Проверка обновлений: '+e.message, true); }
+  S.checking=false; renderAll();
+}
+const isOn = m => (m.name in S.pending) ? S.pending[m.name] : m.enabled;
+const updOf = name => S.updates && S.updates[name];
+const updList = () => S.mods.filter(m => updOf(m.name)?.status==='update');
+
+// ================================================================ render
+function applyBackground(mode){
+  mode = (mode==='sim' ? 'image' : mode) || 'image';  // симуляция убрана — старое значение показываем картинкой
+  document.body.classList.remove('bg-image','bg-live');
+  if(mode==='off') return;
+  if(applyBackground.ok===false) return;  // в папке игры нет картинки — оставляем обычный фон
+  document.body.classList.add(mode==='live'?'bg-live':'bg-image');
+  if(applyBackground.ok===undefined){
+    const im=new Image(); im.onload=()=>applyBackground.ok=true;
+    im.onerror=()=>{ applyBackground.ok=false; document.body.classList.remove('bg-image','bg-live'); };
+    im.src='/gui/background.jpg';
+  }
+}
+function renderAll(){
+  applyBackground(S.cfg.background);
+  const L=S.cfg.lang_effective||'ru'; if(L !== (I18N.map ? I18N.lang : 'ru')) setLanguage(L);
+  const n = updList().length;
+  if(!S.checking) $('b-upd').textContent = S.updates ? n : '…';
+  renderTools(); renderTable(); renderDetails(); renderBottom();
+  const fv = (S.cfg.factorio_versions||[]).join(', ');
+  $('ver-label').textContent = `Factorio ${fv} · ${S.cfg.mods_dir||''} · модов: ${S.mods.length}`;
+}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
+function setTab(t){
+  S.tab=t; S.mode='info'; S.editPack=null;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x.dataset.tab===t));
+  if(t==='browse' && !S.portal.loaded) searchPortal();
+  if(t==='packs') loadPacks();
+  renderTools(); renderTable(); renderDetails();
+}
+
+function renderTools(){
+  const el=$('tools'), t=S.tab, q=esc(S.q[t]);
+  const sOpen = S.sOpen[t] || !!S.q[t];
+  const search = `${sOpen?`<input type="search" class="search" id="q" placeholder="Поиск" value="${q}">`:''}<button class="icon-btn search-btn ${sOpen?'on':''}" data-act="focus-q" title="Поиск"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.5" stroke="#222" stroke-width="2" fill="none"/><path d="M10 10l4.5 4.5" stroke="#222" stroke-width="2.4"/></svg></button>`;
+  if(t==='manage'){
+    el.innerHTML = `<span class="sp"></span>${search}`;
+  } else if(t==='updates'){
+    const n = [...S.updSel].filter(x=>updOf(x)?.status==='update').length;
+    el.innerHTML = `<span class="info">${S.checking?'<span class="spin"></span> Проверка…':S.checkedAt?`Проверено в ${S.checkedAt.toLocaleTimeString().slice(0,5)}`:''}</span><span class="sp"></span>
+      ${search}<button class="btn" data-act="update-sel" ${n?'':'disabled'}>Обновить выбранные${n?` (${n})`:''}</button>
+      <button class="icon-btn" data-act="recheck" title="Проверить заново"><svg viewBox="0 0 16 16"><path d="M13.5 8A5.5 5.5 0 1 1 11.6 3.8" stroke="#222" stroke-width="2.2" fill="none"/><path d="M9 1h5v5z" fill="#222"/></svg></button>`;
+  } else if(t==='browse'){
+    const P=S.portal, sorts = P.game
+      ? [['relevancy','Релевантность'],['most_downloads','Самые скачиваемые'],['last_updated_at','Недавно обновлённые'],['trending','В тренде']]
+      : [['updated','Недавно обновлённые'],['downloads','Больше загрузок'],['relevance','По релевантности'],['name','По названию']];
+    if(!sorts.some(x=>x[0]===P.sort)) P.sort=sorts[0][0];
+    const showQ = P.searchOpen || S.q.browse;
+    el.innerHTML = `<span class="info" style="color:#fff;font-weight:600">Сортировка:</span>
+      <select id="p-sort">${sorts.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+      <span class="sp"></span>${showQ?`<input type="search" class="search" id="q" placeholder="Поиск" value="${q}">`:''}
+      <button class="icon-btn search-btn ${showQ?'on':''}" data-act="p-search" title="Поиск"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.5" stroke="#222" stroke-width="2" fill="none"/><path d="M10 10l4.5 4.5" stroke="#222" stroke-width="2.4"/></svg></button>`;
+    $('p-sort').value=P.sort;
+    $('p-sort').onchange=e=>{S.portal.sort=e.target.value;S.portal.page=1;searchPortal();};
+  } else if(t==='packs'){
+    el.innerHTML = `<button class="btn green" data-act="pack-new-current">Создать из включённых</button>
+      <button class="btn" data-act="pack-new-empty">Пустой</button><button class="btn" data-act="pack-import">Импорт</button><span class="sp"></span>${search}`;
+  }
+  const qi=$('q'); if(qi){ qi.oninput=()=>{ S.q[t]=qi.value; if(t==='browse'){ clearTimeout(S.pt); S.pt=setTimeout(()=>{S.portal.page=1;searchPortal();},300);} else renderTable(); }; }
+}
+
+function match(q, ...fields){ q=q.trim().toLowerCase(); if(!q) return true; const s=fields.join(' ').toLowerCase(); return q.split(/\s+/).every(w=>s.includes(w)); }
+
+function renderTable(){
+  const el=$('table'), t=S.tab, keep=el.scrollTop; let h='';
+  $('pager').style.display = t==='browse' ? '' : 'none';
+  $('side').style.display = t==='browse' ? '' : 'none';
+  el.classList.toggle('cards', t==='browse');
+  if(t==='browse') renderSide();
+  if(t==='manage'){
+    if(!S.dirOk) h=`<div class="empty"><b>Папка модов не найдена</b><br>${esc(S.cfg.mods_dir)}<br><br><button class="btn" data-act="settings">Открыть настройки</button></div>`;
+    else{
+      const list = S.mods.filter(m=>match(S.q.manage,m.title,m.name,m.author)).filter(m=>{
+        const on=isOn(m), bad=!!(m.error||m.missing_deps.length);
+        return S.filter==='all'||(S.filter==='on'&&on)||(S.filter==='off'&&!on)||(S.filter==='bad'&&bad); });
+      const so=S.manSort, builtin=m=>BUILTIN.has(m.name)?0:1;
+      list.sort((a,b)=>builtin(a)-builtin(b) || (so.key==='on' ? so.dir*((isOn(b)?1:0)-(isOn(a)?1:0)) : 0) || so.dir*titleCmp(a.title,b.title));
+      const rest=list.filter(m=>m.name!=='base'), nOn=rest.filter(isOn).length;
+      const arw=k=>`<span class="arw ${so.key===k?'on':''}">${so.key===k&&so.dir<0?'▲':'▼'}</span>`;
+      h = (list.length?`<div class="tr th grid-manage"><div class="c sortable" data-act="man-sort" data-key="on" title="Сортировка по включённым">${arw('on')}<input type="checkbox" class="chk" id="man-all" data-act="man-all" title="Включить / отключить все" ${rest.length&&nOn===rest.length?'checked':''}></div>
+        <div class="sortable" data-act="man-sort" data-key="name" title="Сортировка по названию">${arw('name')} Название</div><div class="v">Версия</div></div>`:'') + list.map(m=>{ const on=isOn(m), bad=m.error||m.missing_deps.length;
+        return `<div class="tr grid-manage ${on?'':'off'} ${S.sel.manage===m.name?'sel':''}" data-name="${esc(m.name)}">
+          <div class="c"><input type="checkbox" class="chk" data-act="toggle" ${on?'checked':''} ${m.name==='base'?'disabled':''}></div>
+          <div class="nm ${bad?'bad':''}" title="${esc(m.name)}">${esc(m.title)}${m.name in S.pending?'<span class="dirty">*</span>':''}</div>
+          <div class="v">${esc(m.version)}</div></div>`; }).join('') || `<div class="empty">Ничего не найдено</div>`;
+      S.manAllMixed = nOn>0 && nOn<rest.length;
+    }
+  } else if(t==='updates'){
+    if(!S.updates) h = S.checking ? `<div class="empty"><span class="spin"></span> Проверка обновлений на mods.factorio.com…</div>` : `<div class="empty">Обновления ещё не проверялись<br><br><button class="btn" data-act="recheck">Проверить</button></div>`;
+    else{
+      const so=S.updSort, list = updSorted();
+      const allOn = list.length && list.every(m=>S.updSel.has(m.name));
+      const arrow = k => so.key===k ? (so.dir>0?'▲ ':'▼ ') : '';
+      h = (list.length?`<div class="tr th grid-upd"><div class="c"><input type="checkbox" class="chk" data-act="upd-all" ${allOn?'checked':''}></div>
+        <div class="sortable" data-act="upd-sort" data-key="name">${arrow('name')}Название</div><div class="v sortable" data-act="upd-sort" data-key="local">${arrow('local')}Локальная версия</div>
+        <div class="v sortable" data-act="upd-sort" data-key="new">${arrow('new')}Новая версия</div></div>`:'') + list.map(m=>`<div class="tr grid-upd ${S.sel.updates===m.name?'sel':''}" data-name="${esc(m.name)}">
+          <div class="c"><input type="checkbox" class="chk" data-act="upd-pick" ${S.updSel.has(m.name)?'checked':''}></div>
+          <div class="nm">${esc(m.title)}</div><div class="v">${esc(m.version)}</div>${updCell(m)}</div>`).join('');
+      if(!list.length) h = `<div class="empty"><b>${S.q.updates?'Ничего не найдено':'Все моды актуальны'}</b></div>`;
+      const inc = S.mods.filter(m=>updOf(m.name)?.status==='incompatible' && isOn(m));
+      if(inc.length && !S.q.updates) h += `<div class="empty" style="padding:10px;text-align:left">Включённые моды без версии для Factorio ${esc((S.cfg.factorio_versions||[]).join(', '))}: <span class="bad">${inc.map(m=>esc(m.title)).join(', ')}</span></div>`;
+    }
+  } else if(t==='browse'){
+    const p=S.portal;
+    if(!p.loaded) h=`<div class="empty"><span class="spin"></span> Загрузка списка модов с портала…<br><span style="font-size:12px">в первый раз до минуты</span></div>`;
+    else h = p.items.map(i=>{ const have=S.by.get(i.name), q=S.q.browse;
+      return `<div class="card ${S.sel.browse===i.name?'sel':''}" data-name="${esc(i.name)}">
+        ${i.thumbnail&&!/placeholder/.test(i.thumbnail)?`<img class="th" loading="lazy" src="https://assets-mod.factorio.com${esc(i.thumbnail)}">`:`<div class="th miss notr"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM5 6v10l4-4 3 3 4-5 3 4V6z"/></svg><span>Missing<br>thumbnail</span></div>`}
+        <div class="ti">${hl(i.title,q)}<span class="ve">${esc(i.version)}</span></div>
+        <div><div class="au">${hl(i.owner,q)}</div><div class="su">${hl(i.summary,q)}</div></div>
+        <div class="ft"><span>▣ ${esc(CATS[i.category]||i.category)}</span><span title="${esc(i.released_at)}">◷ ${ago(i.released_at)}</span><span>⭳ ${i.downloads}</span>
+          ${have?`<span class="inst">✔ установлен ${esc(have.version)}</span>`:''}${i.deprecated?'<span class="bad">Устаревший</span>':''}${i.space_age?'<span class="sa">✦ Мод Space Age</span>':''}</div></div>`; }).join('') || `<div class="empty">Ничего не найдено</div>`;
+    $('pager').innerHTML = `<span>Найдено модов: ${p.total}</span>${pagesHtml(p.page,p.pages)}`;
+  } else if(t==='packs'){
+    const list = S.packs.filter(p=>match(S.q.packs,p.name,p.description||''));
+    h = list.map(p=>`<div class="tr grid-packs ${S.sel.packs===p.name?'sel':''}" data-name="${esc(p.name)}">
+        <div class="c">${S.packActive===p.name?'<span class="okc" title="Активен">●</span>':''}</div>
+        <div class="nm">${esc(p.name)}${p.missing.length?` <span class="bad">· нет ${p.missing.length}</span>`:''}</div>
+        <div class="v">${p.mods.length} мод.</div></div>`).join('')
+      || `<div class="empty"><b>Модпаков пока нет</b><br>Включите нужные моды во вкладке «Управление» и нажмите «Создать из включённых»,<br>или импортируйте список модов.</div>`;
+  }
+  el.innerHTML = h; el.scrollTop = keep;
+  const ma=$('man-all'); if(ma) ma.indeterminate = !!S.manAllMixed;
+}
+
+const CATS = {'content':'Содержимое','overhaul':'Переработка игры','tweaks':'Твики','utilities':'Вспомогательные','scenarios':'Сценарии','mod-packs':'Пакеты модов','localizations':'Локализации','internal':'Внутренние','no-category':'Без категории','':'Без категории'};
+function hl(text, q){ const h=esc(text||''); const ws=(q||'').trim().split(/\s+/).filter(w=>w.length>1); if(!ws.length) return h;
+  const re=new RegExp('('+ws.map(w=>esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi'); return h.replace(re,'<mark>$1</mark>'); }
+function ago(iso){ if(!iso) return ''; const s=(Date.now()-new Date(iso))/1000;
+  const f=(n,a,b,c)=>{ n=Math.floor(n); const m10=n%10, m100=n%100; return n+' '+(m10===1&&m100!==11?a:m10>=2&&m10<=4&&(m100<10||m100>=20)?b:c); };
+  if(s<3600) return f(Math.max(1,s/60),'минуту','минуты','минут')+' назад'; if(s<86400) return f(s/3600,'час','часа','часов')+' назад';
+  if(s<86400*30) return f(s/86400,'день','дня','дней')+' назад'; if(s<86400*365) return f(s/86400/30,'месяц','месяца','месяцев')+' назад'; return f(s/86400/365,'год','года','лет')+' назад'; }
+function pagesHtml(cur, total){
+  const arr=[...new Set([1,2,cur-1,cur,cur+1,total-1,total].filter(x=>x>=1&&x<=total))].sort((a,b)=>a-b);
+  let h=`<div class="pages"><button class="btn" data-act="pg" data-page="${cur-1}" ${cur<=1?'disabled':''}>◀</button>`, prev=0;
+  for(const n of arr){ if(n-prev>1) h+='<span style="padding:0 2px">…</span>'; h+=`<button class="btn ${n===cur?'cur':''}" data-act="pg" data-page="${n}">${n}</button>`; prev=n; }
+  return h+`<button class="btn" data-act="pg" data-page="${cur+1}" ${cur>=total?'disabled':''}>▶</button></div>`; }
+const TAGS = {planets:'Планеты',transportation:'Транспортировка',logistics:'Логистика',trains:'Поезда',combat:'Сражения',armor:'Броня',character:'Персонаж',
+  enemies:'Враги',environment:'Окружение',mining:'Добыча',fluids:'Жидкости','logistic-network':'Логистическая сеть','circuit-network':'Логическая сеть',
+  manufacturing:'Производство',power:'Энергия',storage:'Хранение',blueprints:'Чертежи',cheats:'Читы'};
+function sideItem(kind, key, label, count){  // пункт с галочкой «включить» и ⊘ «исключить», как в игре
+  const p=S.portal, inc=p[kind+'in'], exc=p[kind+'out'];
+  return `<div class="it ${exc.has(key)?'ex':''}" data-act="p-pick" data-kind="${kind}" data-key="${esc(key)}">
+    <input type="checkbox" class="chk" ${inc.has(key)?'checked':''} tabindex="-1"><span class="n">${label}<small>${count??0}</small></span>
+    <span class="ban" data-act="p-ban" data-kind="${kind}" data-key="${esc(key)}" title="Исключить"></span></div>`;
+}
+function renderSide(){
+  const p=S.portal, vs=['2.1','2.0','1.1','1.0','0.18','0.17'];
+  const order=['content','overhaul','tweaks','utilities','scenarios','mod-packs','localizations','internal','no-category'];
+  const cats=[...new Set([...order, ...Object.keys(p.categories||{})])].filter(c=>p.game||c!=='internal');
+  let h = `<h4>Версия игры</h4><select id="p-fv"><option value="">Любая</option>${vs.map(v=>`<option value="${v}" ${v===p.fv?'selected':''}>Factorio ${v}</option>`).join('')}</select>`;
+  if(p.game){
+    h += `<h4>Дополнение</h4>${sideItem('e','space-age','Space Age <span class="sa-ico">✦</span>', p.expansions?.['space-age'])}`;
+    h += `<h4>Категории</h4>${cats.map(c=>sideItem('c', c, esc(CATS[c]||c), p.categories?.[c])).join('')}`;
+    h += `<h4>Теги</h4>${Object.keys(TAGS).map(t=>sideItem('t', t, esc(TAGS[t]), p.tags?.[t])).join('')}`;
+    h += `<h4>Фильтры</h4>
+      <div class="it" data-act="p-flag" data-flag="bm"><input type="checkbox" class="chk" ${p.bm?'checked':''} tabindex="-1"><span class="n">Только закладки</span></div>
+      <div class="it" data-act="p-flag" data-flag="dep"><input type="checkbox" class="chk" ${p.dep?'checked':''} tabindex="-1"><span class="n">Включая устаревшие</span></div>`;
+  } else {
+    h += `<div class="it" data-act="p-hide"><input type="checkbox" class="chk" ${p.hide?'checked':''} tabindex="-1"><span class="n">Скрыть установленные</span></div>
+      <h4>Категории</h4>${cats.map(c=>sideItem('c', c, esc(CATS[c]||c), p.categories?.[c])).join('')}
+      <div class="dim" style="font-size:12px;margin-top:8px">Теги, Space Age и закладки — после входа в аккаунт factorio.com (Настройки).</div>`;
+  }
+  const keep=$('side').scrollTop; $('side').innerHTML = h; $('side').scrollTop=keep;
+  $('p-fv').onchange=e=>{p.fv=e.target.value;p.page=1;searchPortal();};
+}
+// ---------------------------------------------------------------- details
+const THUMB_NONE = `<div class="thumb none"><div><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM5 6v10l4-4 3 3 4-5 3 4V6z"/></svg>Нет<br>изображения</div></div>`;
+// включение мода включает и его обязательные зависимости (рекурсивно), как в игре; возвращает список включённых
+function enableDeps(names){
+  const on=[], seen=new Set(), stack=[...names];
+  const isOn=n=>{ const m=S.by.get(n); return n in S.pending ? S.pending[n] : !!(m&&m.enabled); };
+  while(stack.length){
+    const n=stack.pop(); if(seen.has(n)) continue; seen.add(n);
+    for(const raw of (S.by.get(n)?.dependencies||[])){
+      const r=/^\s*(\(\?\)|\?|!|~|\+)?\s*(.+?)\s*(?:(<=|>=|<|>|=)\s*([\d.]+))?\s*$/.exec(raw||''); if(!r) continue;
+      if(r[1] && r[1]!=='~' && r[1]!=='+') continue;   // только обязательные
+      const d=r[2], m=S.by.get(d); if(!m || d==='base') continue;
+      if(!isOn(d)){ if(m.enabled) delete S.pending[d]; else S.pending[d]=true; on.push(d); }
+      stack.push(d);
+    }
+  }
+  return on;
+}
+// порядок названий как в игре: «знаки» → буквы языка интерфейса → названия с символами (○ 🌐 ✔) → остальные буквы
+const TCOLL=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
+function titleGroup(t){
+  const c=(t||'').trim().charAt(0), cyr=/[Ѐ-ӿ]/.test(c), lat=/[a-z]/i.test(c);
+  const native = ['ru','uk'].includes(I18N.lang||'ru') ? cyr : lat;
+  if(native) return 1; if(cyr||lat||/\d/.test(c)) return 3; return /[«"'(\[]/.test(c) ? 0 : 2;
+}
+function titleCmp(a,b){ return titleGroup(a)-titleGroup(b) || TCOLL.compare(a,b); }
+function depsHtml(deps){
+  if(!deps || !deps.length) return '<span class="dim">Нет</span>';
+  return '<div class="deps">'+deps.map(raw=>{
+    const m=/^\s*(\(\?\)|\?|!|~|\+)?\s*(.+?)\s*(?:(<=|>=|<|>|=)\s*([\d.]+))?\s*$/.exec(raw||''); if(!m) return '';
+    const kind={'!':'inc','?':'opt','(?)':'opt','~':'req','+':'req'}[m[1]]||'req', name=m[2];
+    const have = BUILTIN.has(name) || S.by.has(name);
+    let cls = have ? 'have' : kind;
+    if(kind==='inc') cls = have ? 'inc' : 'have';
+    const label = esc(name)+(m[3]?` ${esc(m[3])} ${esc(m[4])}`:'')+(kind==='opt'?' (необязательно)':'')+(kind==='inc'?' (несовместим)':'')+(m[1]==='(?)'?' (скрыто)':'');
+    return `<div class="dep ${cls}"><i></i><span>${label}</span></div>`; }).join('')+'</div>';
+}
+function changelogHtml(text, since){
+  if(!text) return '<span class="dim">Список изменений отсутствует</span>';
+  const blocks = text.replace(/\r/g,'').split(/^-{20,}\s*$/m).filter(b=>b.trim());
+  return '<pre class="changelog">'+blocks.map(b=>{ const vm=/Version:\s*([\d.]+)/.exec(b); const isNew = since && vm && vcmp(vm[1],since)>0;
+    return `<div class="${isNew?'new':''}">`+esc(b.trim()).replace(/^(Version:.*)$/m,'<span class="vh">$1</span>')+'</div>'; }).join('<br>')+'</pre>';
+}
+function head(title, buttons=''){ return `<div class="det-head"><h2 title="${esc(title)}">${esc(title)}</h2>${buttons}</div>`; }
+const clBtn = () => `<button class="btn ${S.mode==='changelog'?'on':''}" data-act="mode">Список изменений</button>`;
+
+async function renderDetails(){
+  const el=$('det'), t=S.tab, name=S.sel[t];
+  const token = (renderDetails.n = (renderDetails.n||0)+1);
+  if(t==='packs') return renderPackDetails();
+  if(!name){ el.innerHTML = head(t==='browse'?'Портал модов':'Информация')+`<div class="det-body"><div class="empty">Выберите мод в списке</div></div>`; return; }
+  if(t==='browse') return renderPortalDetails(name, token);
+  const m=S.by.get(name); if(!m){ el.innerHTML=head('')+'<div class="det-body"></div>'; return; }
+  const u=updOf(name);
+  let btns='';
+  if(u?.status==='update') btns += `<button class="btn" data-act="update-one" data-name="${esc(name)}" title="Обновить до ${esc(u.latest)}">Установить</button>`;
+  btns += clBtn();
+  if(m.kind!=='builtin') btns += `<button class="icon-btn trash" data-act="delete" data-name="${esc(name)}" title="Удалить мод"><svg viewBox="0 0 16 16"><path fill="#300" d="M5 1h6v2h4v2H1V3h4zM2.5 6h11l-1 9.5h-9z"/></svg></button>`;
+  if(S.mode==='changelog'){
+    el.innerHTML = head(m.title,btns)+`<div class="det-body"><span class="spin"></span></div>`;
+    try{ const r=await get('/api/changelog?name='+encodeURIComponent(name)); if(token!==renderDetails.n) return;
+      el.querySelector('.det-body').innerHTML = changelogHtml(r.changelog, t==='updates'?m.version:null); }
+    catch(e){ el.querySelector('.det-body').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    return;
+  }
+  const on=isOn(m);
+  el.innerHTML = head(m.title,btns)+`<div class="det-body">
+    <div class="det-top"><div class="desc">${esc(m.description)||'<span class="dim">Описание отсутствует</span>'}</div>
+      ${m.has_thumb?`<img class="thumb" src="/api/thumb?name=${encodeURIComponent(m.name)}&v=${encodeURIComponent(m.version)}">`:THUMB_NONE}</div>
+    <div class="props">
+      <div class="k">Статус</div><div>${on?'Включён':'Отключён'}${m.name in S.pending?' <span class="dim">(не подтверждено)</span>':''}</div>
+      <div class="k">Версия</div><div>${esc(m.version)}${u?.status==='update'?` → <span class="newv">${esc(u.latest)}</span>`:''}${u?.status==='incompatible'?' <span class="bad">(нет версии для вашей игры)</span>':''}</div>
+      <div class="k">Автор</div><div>${esc(m.author)||'—'}</div>
+      ${m.contact?`<div class="k">Контакты</div><div>${esc(m.contact)}</div>`:''}
+      ${m.homepage?`<div class="k">Сайт</div><div><a data-act="ext" data-url="${esc(m.homepage)}">${esc(m.homepage)}</a></div>`:''}
+      ${m.kind==='zip'&&u?.status!=='not_on_portal'?`<div class="k">Страница мода</div><div><a data-act="portal-page" data-name="${esc(m.name)}">https://mods.factorio.com/mod/${esc(m.name)}</a></div>`:''}
+      <div class="k">Версия Factorio</div><div>${esc(m.factorio_version)}</div>
+      ${m.kind==='builtin'?'':`<div class="k">Файл</div><div>${esc(m.file)}${m.size?` <span class="dim">(${(m.size/1048576).toFixed(2)} МБ)</span>`:''}${m.other_files?`<br><span class="dim">старые: ${esc(m.other_files.join(', '))}</span>`:''}</div>`}
+      ${m.error?`<div class="k">Ошибка</div><div class="bad">${esc(m.error)}</div>`:''}
+      <div class="k">Зависимости</div><div>${(m.dependencies||[]).some(d=>/^\s*~?\s*space-age\b/.test(d)) ? '<div class="dep have"><span class="sa-ico">✦</span><span>Мод Space Age</span></div>' : ''}${depsHtml(m.dependencies)}</div>
+    </div></div>
+    <div class="det-actions">${m.missing_deps.length?`<button class="btn green" data-act="get-deps" data-name="${esc(m.name)}">Скачать зависимости (${m.missing_deps.length})</button>`:''}
+      ${m.kind==='zip'&&u?.status!=='not_on_portal'?`<button class="btn" data-act="dl-folder" data-name="${esc(m.name)}" data-version="${esc(m.version)}">Скачать в папку…</button>`:''}</div>`;
+}
+
+// карточка мода портала как в игре: сразу из данных списка, а сайт/зависимости/версии — лёгким запросом следом
+const PINFO = new Map();  // кэш лёгких карточек
+async function renderPortalDetails(name, token){
+  const el=$('det'), item=S.portal.items.find(i=>i.name===name)||{}, have=S.by.get(name);
+  const btns = `<button class="btn" data-act="install" data-name="${esc(name)}">Установка…</button>`
+    +`<button class="btn" data-act="dl-folder" data-name="${esc(name)}" title="Скачать мод с зависимостями в отдельную папку">В папку…</button>`+clBtn();
+  const title = item.title || name;
+  if(S.mode==='changelog'){
+    el.innerHTML = head(title,btns)+`<div class="det-body"><span class="spin"></span></div>`;
+    try{ const r=await get('/api/changelog?name='+encodeURIComponent(name)); if(token!==renderDetails.n) return;
+      el.querySelector('.det-body').innerHTML = changelogHtml(r.changelog, have?.version); }
+    catch(e){ el.querySelector('.det-body').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    return;
+  }
+  const draw = (f)=>{  // f — лёгкая карточка (может ещё не прийти)
+    const rels=(f?.releases||[]).slice().reverse(), cv=f?.compatible_version, rel=rels.find(r=>r.version===cv)||rels[0]||{};
+    const thumbSrc = item.thumbnail || f?.thumbnail;
+    const thumb = thumbSrc && !/placeholder/.test(thumbSrc) ? `<img class="thumb" src="https://assets-mod.factorio.com${esc(thumbSrc)}">` : THUMB_NONE;
+    const spaceAge = (item.space_age || f?.requires_space_age) ? `<div class="dep have"><span class="sa-ico">✦</span><span>Мод Space Age</span></div>` : '';
+    const wait = '<span class="spin"></span>';
+    el.innerHTML = head(title,btns)+`<div class="det-body">
+      <div class="det-top"><div class="desc">${esc(item.summary || f?.summary || '')}</div>${thumb}</div>
+      <div class="props">
+        <div class="k">Статус</div><div>${have?`Установлен ${esc(have.version)}${isOn(have)?'':' (отключён)'}`:'Не установлен'}</div>
+        <div class="k">Версия</div><div>${f ? `<select id="p-ver" style="width:100%">${rels.map(r=>`<option value="${esc(r.version)}" ${r.version===rel.version?'selected':''}>${esc(r.version)} — Factorio ${esc(r.info_json?.factorio_version)} — ${esc((r.released_at||'').slice(0,10))}</option>`).join('')}</select>
+          ${cv?'':`<div class="bad">Нет версии для Factorio ${esc((S.cfg.factorio_versions||[]).join(', '))}</div>`}` : esc(item.version||'')}</div>
+        <div class="k">Автор</div><div>${esc(item.owner || f?.owner || '')}</div>
+        <div class="k">Сайт</div><div>${f ? (f.homepage?`<a data-act="ext" data-url="${esc(f.homepage)}">${esc(f.homepage)}</a>`:'<span class="dim">—</span>') : wait}</div>
+        <div class="k">Страница мода</div><div><a data-act="portal-page" data-name="${esc(name)}">https://mods.factorio.com/mod/${esc(name)}</a></div>
+        <div class="k">Версия Factorio</div><div>${esc(rel.info_json?.factorio_version || item.factorio_version || '')}</div>
+        <div class="k">Зависимости</div><div>${f ? spaceAge + depsHtml(rel.info_json?.dependencies) : spaceAge + wait}</div>
+      </div></div>`;
+  };
+  if(PINFO.has(name)) return draw(PINFO.get(name));
+  draw(null);  // мгновенно — из того, что уже есть в списке
+  try{
+    const f = await get('/api/portal/info?name='+encodeURIComponent(name)); PINFO.set(name, f);
+    if(token===renderDetails.n && S.mode!=='changelog') draw(f);
+  }catch(e){ if(token===renderDetails.n) el.querySelector('.det-body')?.insertAdjacentHTML('beforeend', `<div class="bad" style="margin-top:6px">${esc(e.message)}</div>`); }
+}
+
+function renderPackDetails(){
+  const el=$('det'), name=S.sel.packs;
+  if(S.editPack!==null) return renderPackEditor();
+  const p=S.packs.find(x=>x.name===name);
+  if(!p){ el.innerHTML = head('Модпаки')+`<div class="det-body"><div class="desc" style="font-size:13px;line-height:1.5">
+    Модпак — сохранённый набор включённых модов. Можно переключаться между наборами одной кнопкой и запускать игру сразу с нужным модпаком.
+    Недостающие моды скачаются автоматически перед запуском.<br><br>Сейчас включено модов: <b>${S.packCurrent.length}</b>.</div></div>`; return; }
+  const missing=new Set(p.missing);
+  el.innerHTML = head(p.name, `<button class="btn" data-act="pack-edit">Изменить состав</button>`)+`<div class="det-body">
+    ${p.description?`<div class="desc" style="margin-bottom:8px">${esc(p.description)}</div>`:''}
+    <div class="props">
+      <div class="k">Статус</div><div>${S.packActive===p.name?'<span class="okc">Активен</span>':'Не активен'}</div>
+      <div class="k">Модов</div><div>${p.mods.length}${missing.size?` · <span class="bad">не установлено ${missing.size}</span>`:''}</div>
+      <div class="k">Изменён</div><div>${new Date(p.updated*1000).toLocaleString()}</div>
+      <div class="k">Состав</div><div><div class="deps">${p.mods.map(n=>{ const m=S.by.get(n);
+        return `<div class="dep ${missing.has(n)?'req':'have'}"><i></i><span>${esc(m?m.title:n)}${m?` <span class="dim">${esc(m.version)}</span>`:missing.has(n)?' — не установлен':''}</span></div>`; }).join('')||'<span class="dim">Пусто</span>'}</div></div>
+    </div></div>
+    <div class="det-actions">
+      <button class="btn green" data-act="pack-launch">▶ Запустить с модпаком</button>
+      <button class="btn" data-act="pack-apply">Применить</button>
+      ${missing.size?`<button class="btn" data-act="pack-dl">Скачать недостающие</button>`:''}
+      <button class="btn" data-act="pack-folder">Скачать в папку…</button>
+      <button class="btn" data-act="pack-export">Экспорт</button>
+      <button class="btn" data-act="pack-rename">Переименовать</button>
+      <span style="flex:1"></span><button class="btn red" data-act="pack-delete">Удалить</button></div>`;
+}
+function renderPackEditor(){
+  const el=$('det'), set=S.editSet, q=S.editQ||'';
+  const names=[...new Set([...S.mods.map(m=>m.name), ...DLC, ...set])];
+  const rows=names.map(n=>({n, m:S.by.get(n)})).filter(x=>match(q, x.n, x.m?.title||''))
+    .sort((a,b)=>(set.has(b.n)-set.has(a.n)) || (a.m?.title||a.n).localeCompare(b.m?.title||b.n));
+  el.innerHTML = head(`Состав: ${S.editPack||'новый модпак'}`, `<span class="dim" style="font-size:13px">выбрано ${set.size}</span>`)+`
+    <div style="padding:8px 8px 0;display:flex;gap:6px"><input type="search" id="eq" placeholder="Поиск" style="flex:1" value="${esc(q)}">
+      <button class="btn" data-act="edit-all-on">Все видимые</button><button class="btn" data-act="edit-all-off">Снять</button></div>
+    <div class="det-body"><div class="table" style="overflow-y:visible">${rows.map(({n,m})=>`<div class="tr grid-edit" data-edit="${esc(n)}">
+      <div class="c"><input type="checkbox" class="chk" ${set.has(n)?'checked':''} tabindex="-1"></div>
+      <div class="nm ${!m&&!BUILTIN.has(n)?'bad':''}">${esc(m?m.title:n)}${BUILTIN.has(n)?' <span class="dim">(дополнение)</span>':''}</div><div class="v">${esc(m?m.version:'')}</div></div>`).join('')}</div></div>
+    <div class="det-actions"><button class="btn" data-act="edit-cancel">Отмена</button><span style="flex:1"></span><button class="btn green" data-act="edit-save">Сохранить</button></div>`;
+  const eq=$('eq'); eq.oninput=()=>{ S.editQ=eq.value; const pos=eq.selectionStart; renderPackEditor(); const e2=$('eq'); e2.focus(); e2.setSelectionRange(pos,pos); };
+}
+
+function renderBottom(){
+  const dirty = Object.keys(S.pending).length;
+  const c=$('btn-confirm'); c.disabled=!dirty; c.textContent = dirty?`Подтвердить (${dirty})`:'Подтвердить';
+  $('btn-back').textContent = dirty ? 'Отменить' : 'Назад';
+  const w=[];
+  if(!S.cfg.has_token) w.push('⚠ Нет токена factorio.com — скачивание недоступно');
+  if(S.running) w.push('⚠ Factorio запущен — изменения применятся после перезапуска игры');
+  if(S.cfg.active_pack) w.push(`<span style="color:#9fe39f">Модпак: ${esc(S.cfg.active_pack)}</span>`);
+  $('warns').innerHTML = w.join('');
+}
+
+// ---------------------------------------------------------------- jobs / progress
+// список обновлений в том порядке, в каком он показан (поиск + сортировка)
+function updSorted(){
+  const so=S.updSort;
+  return updList().filter(m=>match(S.q.updates,m.title,m.name)).sort((a,b)=>so.dir*(
+    so.key==='local'?vcmp(a.version,b.version):so.key==='new'?vcmp(updOf(a.name).latest,updOf(b.name).latest):a.title.localeCompare(b.title)));
+}
+
+// состояние загрузки конкретного мода (последнее задание по нему)
+function jobOf(name){ const js=S.jobs.jobs||[]; for(let i=js.length-1;i>=0;i--) if(js[i].name===name) return js[i]; return null; }
+function updCell(m){
+  const j=jobOf(m.name), latest=esc(updOf(m.name).latest);
+  if(!j) return `<div class="v newv">${latest}</div>`;
+  const pct=Math.round((j.progress||0)*100);
+  const st={queued:['⏳ в очереди',''], resolving:['… подготовка',''], downloading:[`⬇ ${pct}%`,''], installing:['установка',''],
+            done:['✔ готово','okc'], skipped:['✔ актуальна','okc'], error:['⚠ ошибка','bad'], cancelled:['отменено','dim']}[j.state]||[latest,''];
+  const fill = j.state==='downloading' ? `background:linear-gradient(90deg,rgba(51,204,51,.45) ${pct}%,transparent ${pct}%)` : '';
+  return `<div class="v ${st[1]}" style="${fill}" title="${esc(j.message||'')}">${st[0]}</div>`;
+}
+
+async function pollJobs(){
+  try{ S.jobs = await get('/api/jobs'); }catch{ clearTimeout(pollJobs.t); pollJobs.t=setTimeout(pollJobs,3000); return; }
+  const {batch, current, active} = S.jobs;
+  const t=$('prog-t'), bar=$('pbar');
+  bar.classList.toggle('err', !active && batch.errors>0);
+  bar.classList.toggle('busy', !!current && current.state!=='downloading');
+  if(active && S.tab==='updates' && !modal.cancel) renderTable();  // живое состояние строк в списке обновлений
+  if(S.jobs.auth_error && S.shownAuth !== S.jobs.auth_error && !modal.cancel){
+    S.shownAuth = S.jobs.auth_error;
+    if(S.tab==='updates') renderTable();
+    modal('Нет доступа к порталу', `${esc(S.jobs.auth_error)}<br><br><span class="dim">Токен — на странице factorio.com/profile, в разделе API key / token. Остальные загрузки остановлены, после замены токена нажмите «Обновить выбранные» ещё раз.</span>`,
+      [['Закрыть','',false],['Открыть настройки','green',true]]).then(v=>{ if(v) openSettings(); });
+  }
+  if(current){
+    const label = {downloading:'Скачивается', installing:'Установка', resolving:'Подготовка'}[current.state] || 'В очереди';
+    t.innerHTML = `${label}: <span>${esc(current.name)} (${Math.min(batch.done+1,batch.total)}/${batch.total})</span>`;
+    const pct = Math.round((current.progress||0)*100);
+    bar.innerHTML = current.state==='downloading' ? `<i style="width:calc(${pct}% - 2px)"></i><b>${pct}%</b>`
+                                                  : `<i style="width:calc(100% - 2px)"></i><b>${esc(current.message||'')}</b>`;
+  } else if(batch.total){
+    t.innerHTML = `Готово: <span>${batch.done-batch.errors} из ${batch.total}${batch.errors?` · <a data-act="job-errors">ошибок: ${batch.errors}</a>`:''}</span>`;
+    bar.innerHTML = `<i style="width:calc(100% - 2px)"></i><b>100%</b>`;
+  } else { t.innerHTML='Загрузок нет'; bar.innerHTML='<i style="width:0"></i><b></b>'; }
+  $('prog-cancel').disabled = !active;
+  if(batch.done !== S.lastDone){
+    const first = S.lastDone<0; S.lastDone = batch.done;
+    if(!first){
+      await loadState();
+      if(S.updates){
+        for(const m of S.mods){ const u=S.updates[m.name]; if(u&&u.status==='update'&&vcmp(m.version,u.latest)>=0){ u.status='ok'; S.updSel.delete(m.name);} }
+        for(const j of S.jobs.jobs){ const u=S.updates[j.name]; if(u&&u.status==='update'&&j.state==='skipped'){ u.status='ok'; S.updSel.delete(j.name);} }
+        renderAll();
+      }
+      if(S.tab==='packs') loadPacks();
+      if(S.portal.loaded && S.tab==='browse') renderTable();
+      const last = S.jobs.jobs[S.jobs.jobs.length-1];
+      if(!active && last) toast(batch.errors ? `Загрузки завершены, ошибок: ${batch.errors}` : 'Загрузки завершены', !!batch.errors);
+    }
+  }
+  clearTimeout(pollJobs.t); pollJobs.t=setTimeout(pollJobs, active?400:2500);
+}
+
+// ---------------------------------------------------------------- portal
+async function searchPortal(){
+  const P=S.portal, j=x=>[...x].join(',');
+  try{
+    if(P.game && S.cfg.has_token){
+      const qs=new URLSearchParams({q:S.q.browse, fv:P.fv||'', sort:P.sort, page:P.page, cin:j(P.cin), cout:j(P.cout),
+        tin:j(P.tin), tout:j(P.tout), ein:j(P.ein), eout:j(P.eout), bm:P.bm?'1':'0', dep:P.dep?'1':'0'});
+      const seq=(searchPortal.seq=(searchPortal.seq||0)+1);
+      const r=await get('/api/portal/gsearch?'+qs); if(seq!==searchPortal.seq) return;
+      Object.assign(P, r, {loaded:true});
+    } else {
+      P.game=false;
+      const qs=new URLSearchParams({q:S.q.browse, fv:P.fv||'', sort:P.sort, page:P.page,
+        cin:j(P.cin), cout:j(P.cout), hide:P.hide?'1':'0'});
+      const r=await get('/api/portal/search?'+qs); Object.assign(P, r, {loaded:true});
+    }
+  }catch(e){ P.loaded=true; P.items=[]; toast('Портал: '+e.message, true); }
+  if(S.tab==='browse' && document.activeElement?.id!=='q') renderTools();  // не сбивать фокус при наборе
+  if(S.tab==='browse'){ renderTable(); $('table').scrollTop=0; }
+}
+
+// ---------------------------------------------------------------- actions
+function needToken(){ if(S.cfg.has_token) return false; toast('Укажите логин и токен factorio.com в настройках', true); openSettings(); return true; }
+async function queueUpdate(names){ if(needToken()) return; await post('/api/update',{names}); toast(names.length>1?`В очереди: ${names.length}`:'Обновление в очереди'); pollJobs(); }
+async function queueInstall(name, version){ return depsDialog(name, version, 'install'); }
+
+// ---------------------------------------------------------------- окно зависимостей: установка с выбором / скачивание в папку
+async function browseFolder(initial){
+  if(window.fmmWin) return await new Promise(res=>window.fmmWin.pickFolder(initial||'', T('Выберите папку'), p=>res(p||'')));  // окно программы (Qt)
+  return (await post('/api/browse', {initial: initial||''})).path || '';
+}
+async function pickFolder(){
+  const p = await browseFolder(S.lastDlDir || '');
+  if(p) S.lastDlDir = p;
+  return p;
+}
+async function depsDialog(name, version, mode){
+  if(needToken()) return;
+  const title = mode==='folder' ? 'Скачать в папку' : 'Установка мода';
+  const body = `<div id="dd-body"><span class="spin"></span> Собираю зависимости «${esc(name)}» с портала… <span class="dim">(до 20 секунд)</span></div>`;
+  let tree=null;
+  const buttons = mode==='folder'
+    ? [['Отмена','',null], ['Скачать в папку…','green',()=>tree?'folder':undefined]]
+    : [['Отмена','',null], ['В папку…','',()=>tree?'folder':undefined], ['Только мод','',()=>tree?'only':undefined], ['Установить выбранное','green',()=>tree?'install':undefined]];
+  const p = modal(`${title}: ${name}`, body, buttons);
+  try{ tree = await get(`/api/deps_tree?name=${encodeURIComponent(name)}&version=${encodeURIComponent(version||'')}`); }
+  catch(e){ $('dd-body').innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+  if(tree && $('dd-body')){
+    const deps = tree.mods.filter(m=>m.kind!=='main'), main = tree.mods[0];
+    const row = m => {
+      // по умолчанию: обязательные — отмечены, если не установлены (или установлены старые); в режиме «в папку» — все обязательные
+      const need = m.kind==='required' && (mode==='folder' || !m.satisfied);
+      const st = m.error ? `<span class="bad">${esc(m.error)}</span>`
+               : m.satisfied ? `<span class="okc">установлен ${esc(m.installed)}</span>`
+               : m.installed ? `<span class="bad">установлен ${esc(m.installed)}, нужен ${esc(m.need)}</span>` : '<span class="dim">не установлен</span>';
+      // «в папку»: для установленных — ваша версия (её zip скопируется из папки модов игры, без скачивания)
+      const ver = mode==='folder' && m.satisfied && m.installed ? m.installed : (m.version||'');
+      return `<label class="opt dd-row" style="margin:3px 0"><input type="checkbox" class="chk dd-chk" data-name="${esc(m.name)}" data-version="${esc(ver)}" ${need?'checked':''} ${m.error&&!m.installed?'disabled':''}>
+        <span style="flex:1"><b>${esc(m.title)}</b> <span class="dim">${esc(m.version||'')}</span>${m.via&&m.via!==name?` <span class="dim">← ${esc(m.via)}</span>`:''}</span>
+        <span style="font-size:12px;margin-right:6px;color:${m.kind==='required'?'#ffcf5a':'#8ab4ff'}">${m.kind==='required'?'обязательно':'по желанию'}</span>${st}</label>`;
+    };
+    const req = deps.filter(m=>m.kind==='required'), opt = deps.filter(m=>m.kind==='optional');
+    $('dd-body').innerHTML = `
+      <div style="margin-bottom:8px"><b style="color:var(--fx-gold)">${esc(main.title)}</b> <span class="dim">${esc(main.version||'')}</span>
+        ${main.installed?` · <span class="okc">установлен ${esc(main.installed)}</span>`:''}${main.error?` · <span class="bad">${esc(main.error)}</span>`:''}</div>
+      ${tree.conflicts.length?`<div class="bad" style="margin-bottom:8px">⚠ Несовместим с установленными: ${tree.conflicts.map(c=>esc(c.name)).join(', ')}</div>`:''}
+      ${req.length?`<div class="sect">Обязательные зависимости (${req.length})</div>${req.map(row).join('')}`:'<div class="dim">Обязательных зависимостей нет.</div>'}
+      ${opt.length?`<div class="sect">Необязательные (${opt.length})</div>${opt.map(row).join('')}`:''}
+      <div class="dim" style="margin-top:10px;font-size:12px">${mode==='folder'
+        ? 'Файлы сохранятся zip-архивами в выбранную папку. Моды, которые уже есть в папке модов игры, копируются оттуда, остальные скачиваются с портала. Папка модов игры и mod-list.json не изменятся.'
+        : '«Только мод» — без зависимостей. «В папку…» — скачать мод и отмеченные зависимости в отдельную папку, не устанавливая.'}</div>`;
+  }
+  const choice = await p;
+  if(!choice || !tree) return;
+  const picked = [...document.querySelectorAll('#m-body .dd-chk:checked')].map(c=>({name:c.dataset.name, version:c.dataset.version||undefined}));
+  const main = tree.mods[0];
+  if(choice==='folder'){
+    const dir = await pickFolder(); if(!dir) return;
+    const mods = [{name, version: version || (mode==='folder' && main.installed) || main.version || undefined}, ...picked];
+    try{ const r = await post('/api/download_to', {dir, mods}); toast(`Скачиваю в папку: ${r.count} файл(ов) → ${dir}`); pollJobs(); }
+    catch(e){ toast(e.message, true); }
+    return;
+  }
+  try{
+    await post('/api/install', {name, version: version||undefined, deps: choice==='only' ? [] : picked});
+    toast(choice==='only' ? `В очереди: ${name} (без зависимостей)` : `В очереди: ${name} + зависимостей: ${picked.length}`); pollJobs();
+  }catch(e){ toast(e.message, true); }
+}
+
+const actions = {
+  'open-mods': ()=>post('/api/open',{what:'mods'}),
+  'settings': ()=>openSettings(),
+  'quit': ()=>quit(),
+  'focus-q': ()=>{ const t=S.tab; S.sOpen[t] = !S.sOpen[t] || !!S.q[t]; renderTools(); $('q')?.focus(); },
+  'toggle': (el,name)=>{ const m=S.by.get(name); const v=el.checked; if(v===m.enabled) delete S.pending[name]; else S.pending[name]=v;
+    if(v){ const d=enableDeps([name]); if(d.length) toast(`Включены зависимости: ${d.map(n=>S.by.get(n)?.title||n).join(', ')}`); }
+    renderTable(); renderTools(); renderBottom(); if(S.sel.manage===name) renderDetails(); },
+  'all-on': ()=>{ const vis=S.mods.filter(m=>match(S.q.manage,m.title,m.name,m.author)); vis.forEach(m=>{ if(m.enabled) delete S.pending[m.name]; else S.pending[m.name]=true; });
+    const d=enableDeps(vis.map(m=>m.name)); if(d.length) toast(`Включены зависимости: ${d.length}`); renderAll(); },
+  'all-off': ()=>{ S.mods.filter(m=>m.name!=='base' && match(S.q.manage,m.title,m.name,m.author)).forEach(m=>{ if(!m.enabled) delete S.pending[m.name]; else S.pending[m.name]=false; }); renderAll(); },
+  'upd-all': (el)=>{ const vis=[...document.querySelectorAll('#table .tr[data-name]')].map(r=>r.dataset.name);
+    vis.forEach(n=> el.checked?S.updSel.add(n):S.updSel.delete(n)); renderTools(); renderTable(); },
+  'man-sort': (el)=>{ const k=el.dataset.key; S.manSort = {key:k, dir: S.manSort.key===k ? -S.manSort.dir : 1}; renderTable(); },
+  'man-all': (el)=>{ const vis=S.mods.filter(m=>m.name!=='base' && match(S.q.manage,m.title,m.name,m.author));
+    actions[vis.length && vis.every(isOn) ? 'all-off' : 'all-on'](); },
+  'upd-sort': (el)=>{ const k=el.dataset.key; S.updSort = {key:k, dir: S.updSort.key===k ? -S.updSort.dir : 1}; renderTable(); },
+  'upd-pick': (el,name)=>{ el.checked?S.updSel.add(name):S.updSel.delete(name); renderTools(); },
+  // очередь идёт сверху вниз — в том же порядке, что и строки списка
+  'update-sel': ()=>{ const shown=updSorted().map(m=>m.name).filter(n=>S.updSel.has(n));
+    const hidden=[...S.updSel].filter(n=>!shown.includes(n) && updOf(n)?.status==='update');  // отмеченные, но скрытые поиском — в конец
+    return queueUpdate([...shown, ...hidden]); },
+  'update-one': (el)=>queueUpdate([el.dataset.name]),
+  'recheck': ()=>checkUpdates(false),
+  'mode': ()=>{ S.mode = S.mode==='changelog'?'info':'changelog'; renderDetails(); },
+  'ext': (el)=>post('/api/open',{what:'ext',url:el.dataset.url}),
+  'portal-page': (el)=>post('/api/open',{what:'url',name:el.dataset.name}),
+  'install': (el)=>queueInstall(el.dataset.name, $('p-ver')?.value),
+  'win-min': ()=>window.fmmWin?.minimize(),
+  'win-close': ()=>quit(),
+  'dl-folder': (el)=>depsDialog(el.dataset.name, el.dataset.version || $('p-ver')?.value, 'folder'),
+  'pack-folder': async ()=>{ if(needToken()) return; const p=S.packs.find(x=>x.name===S.sel.packs);
+    const ok = await confirmBox('Скачать модпак в папку', `Скачать все моды модпака <b>${esc(p.name)}</b> (${p.mods.filter(n=>!BUILTIN.has(n)).length} шт.) zip-архивами в выбранную папку?<br><span class="dim">Будут взяты версии, установленные у вас, а для неустановленных — последние подходящие. Игра и mod-list.json не изменятся.</span>`, 'Выбрать папку…');
+    if(!ok) return; const dir=await pickFolder(); if(!dir) return;
+    const mods=p.mods.filter(n=>!BUILTIN.has(n)).map(n=>({name:n, version:S.by.get(n)?.kind==='zip'?S.by.get(n).version:undefined}));
+    try{ const r=await post('/api/download_to',{dir,mods}); toast(`Скачиваю в папку: ${r.count} модов → ${dir}`); pollJobs(); }catch(e){ toast(e.message,true); } },
+  'get-deps': async (el)=>{ if(needToken()) return; for(const d of S.by.get(el.dataset.name).missing_deps) await post('/api/install',{name:d}); toast('Зависимости в очереди'); pollJobs(); },
+  'delete': async (el)=>{ const m=S.by.get(el.dataset.name);
+    if(!await confirmBox('Удаление мода', `Удалить <b>${esc(m.title)}</b> (${esc(m.file)})?<br><span class="dim">Файл будет удалён без возможности восстановления.</span>`, 'Удалить', true)) return;
+    try{ await post('/api/delete',{name:m.name}); S.sel.manage=null; toast('Мод удалён'); loadState(); }catch(e){ toast(e.message,true); } },
+  'pg': (el)=>{ S.portal.page=+el.dataset.page; searchPortal(); },
+  'p-hide': ()=>{ S.portal.hide=!S.portal.hide; S.portal.page=1; searchPortal(); },
+  'p-pick': (el)=>{ const p=S.portal, k=el.dataset.key, inc=p[el.dataset.kind+'in'], exc=p[el.dataset.kind+'out']; exc.delete(k); inc.has(k)?inc.delete(k):inc.add(k); p.page=1; searchPortal(); },
+  'p-ban': (el)=>{ const p=S.portal, k=el.dataset.key, inc=p[el.dataset.kind+'in'], exc=p[el.dataset.kind+'out']; inc.delete(k); exc.has(k)?exc.delete(k):exc.add(k); p.page=1; searchPortal(); },
+  'p-flag': (el)=>{ const p=S.portal, f=el.dataset.flag; p[f]=!p[f]; p.page=1; searchPortal(); },
+  'p-search': ()=>{ const P=S.portal; P.searchOpen=!P.searchOpen || !!S.q.browse; renderTools(); $('q')?.focus(); },
+  'portal-refresh': async ()=>{ S.portal.loaded=false; renderTable(); try{ const r=await post('/api/portal/refresh'); toast(`Список обновлён: ${r.count} модов`);}catch(e){toast(e.message,true);} searchPortal(); },
+  'cancel': async ()=>{ await post('/api/jobs/cancel'); toast('Загрузки отменены'); pollJobs(); },
+  'job-errors': ()=>modal('Ошибки загрузки', S.jobs.jobs.filter(j=>j.state==='error').map(j=>`<div><b>${esc(j.name)}</b>: <span class="bad">${esc(j.message)}</span></div>`).join('')||'Нет', [['Закрыть','',true]]),
+  'launch': async ()=>{ try{ await post('/api/launch'); toast('Запуск Factorio…'); }catch(e){ toast(e.message,true); } },
+  'confirm': async ()=>{ try{ await post('/api/apply_states',{states:S.pending}); const n=Object.keys(S.pending).length; S.pending={}; toast(`Изменения сохранены (${n})`); loadState(); }catch(e){ toast(e.message,true); } },
+  'back': async ()=>{ if(Object.keys(S.pending).length){ S.pending={}; renderAll(); toast('Изменения отменены'); } else quit(); },
+  // packs
+  'pack-new-current': async ()=>{ const name=await askName('Новый модпак', ''); if(!name) return; await savePack(name, S.packCurrent); },
+  'pack-new-empty': async ()=>{ const name=await askName('Новый модпак', ''); if(!name) return; await savePack(name, []); S.editPack=name; S.editSet=new Set(); S.editQ=''; renderDetails(); },
+  'pack-import': ()=>importPack(),
+  'pack-edit': ()=>{ const p=S.packs.find(x=>x.name===S.sel.packs); S.editPack=p.name; S.editSet=new Set(p.mods); S.editQ=''; renderDetails(); },
+  'edit-cancel': ()=>{ S.editPack=null; renderDetails(); },
+  'edit-save': async ()=>{ const p=S.packs.find(x=>x.name===S.editPack); await savePack(S.editPack, [...S.editSet], S.editPack, p?.description); S.editPack=null; renderDetails(); },
+  'edit-all-on': ()=>{ document.querySelectorAll('[data-edit]').forEach(r=>S.editSet.add(r.dataset.edit)); renderPackEditor(); },
+  'edit-all-off': ()=>{ document.querySelectorAll('[data-edit]').forEach(r=>S.editSet.delete(r.dataset.edit)); renderPackEditor(); },
+  'pack-apply': async ()=>{ const n=S.sel.packs; if(Object.keys(S.pending).length) S.pending={};
+    try{ await post('/api/packs/apply',{name:n}); toast(`Модпак «${n}» применён`); await loadState(); loadPacks(); }catch(e){ toast(e.message,true); } },
+  'pack-launch': async ()=>{ const p=S.packs.find(x=>x.name===S.sel.packs);
+    if(p.missing.length){ if(needToken()) return; if(!await confirmBox('Запуск с модпаком', `Не установлено модов: <b>${p.missing.length}</b><br><span class="dim">${p.missing.map(esc).join(', ')}</span><br><br>Скачать их и запустить Factorio после загрузки?`, 'Скачать и запустить')) return; }
+    try{ const r=await post('/api/packs/launch',{name:p.name}); S.pending={}; toast(r.queued.length?`Скачивание ${r.queued.length} модов, затем запуск…`:`Запуск Factorio с «${p.name}»…`); pollJobs(); setTimeout(()=>{loadState();loadPacks();},800); }
+    catch(e){ toast(e.message,true); } },
+  'pack-dl': async ()=>{ if(needToken()) return; const p=S.packs.find(x=>x.name===S.sel.packs); for(const n of p.missing) await post('/api/install',{name:n}); toast(`В очереди: ${p.missing.length}`); pollJobs(); },
+  'pack-export': ()=>{ const p=S.packs.find(x=>x.name===S.sel.packs);
+    const txt = JSON.stringify({name:p.name, description:p.description||'', factorio_version:(S.cfg.factorio_versions||[])[0], mods:p.mods.map(n=>({name:n, version:S.by.get(n)?.version}))}, null, 2);
+    modal('Экспорт модпака', `<div class="dim" style="margin-bottom:6px">Скопируйте текст и передайте другу — он сможет импортировать модпак.</div><textarea id="exp" readonly>${esc(txt)}</textarea>`,
+      [['Закрыть','',true],['Копировать','green',()=>{ navigator.clipboard.writeText(txt).then(()=>toast('Скопировано')); return undefined; }]]); },
+  'pack-rename': async ()=>{ const p=S.packs.find(x=>x.name===S.sel.packs); const name=await askName('Переименовать модпак', p.name); if(!name||name===p.name) return; await savePack(name, p.mods, p.name, p.description); },
+  'pack-delete': async ()=>{ const n=S.sel.packs; if(!await confirmBox('Удаление модпака', `Удалить модпак <b>${esc(n)}</b>?<br><span class="dim">Сами моды останутся на диске.</span>`, 'Удалить', true)) return;
+    await post('/api/packs/delete',{name:n}); S.sel.packs=null; loadPacks(); },
+};
+async function savePack(name, mods, old_name, description){
+  try{ await post('/api/packs/save',{name, mods, old_name, description}); S.sel.packs=name; toast(`Модпак «${name}» сохранён`); await loadPacks(); }catch(e){ toast(e.message,true); }
+}
+async function askName(title, value){
+  const v = await modal(title, `<div class="field" style="grid-template-columns:110px 1fr"><label>Название</label><input type="text" id="nm-in" value="${esc(value)}"></div>`,
+    [['Отмена','',null],['OK','green',()=>$('nm-in').value.trim()||undefined]]);
+  return v;
+}
+setTimeout(()=>{},0);
+async function importPack(){
+  const v = await modal('Импорт модпака', `<div class="dim" style="margin-bottom:6px">Вставьте экспорт модпака, файл <code>mod-list.json</code> или просто список имён модов (через запятую или с новой строки).</div>
+    <div class="field" style="grid-template-columns:110px 1fr"><label>Название</label><input type="text" id="imp-name" placeholder="Мой модпак"></div><textarea id="imp"></textarea>`,
+    [['Отмена','',null],['Импорт','green',()=>({name:$('imp-name').value.trim(), text:$('imp').value})]]);
+  if(!v) return;
+  let name=v.name, mods=[];
+  try{ const j=JSON.parse(v.text);
+    if(Array.isArray(j.mods)){ mods = j.mods.filter(x=>typeof x==='string' || x.enabled!==false).map(x=>typeof x==='string'?x:x.name); name = name || j.name; }
+    else if(Array.isArray(j)) mods=j.map(x=>typeof x==='string'?x:x.name);
+  }catch{ mods = v.text.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean); }
+  mods = mods.filter(n=>n && n!=='base');
+  if(!mods.length){ toast('Не нашёл модов в тексте', true); return; }
+  await savePack(name || ('Импорт '+new Date().toLocaleDateString()), mods);
+}
+
+document.addEventListener('click', e=>{
+  const a = e.target.closest('[data-act]');
+  const row = e.target.closest('.tr,.card');
+  if(a){ const name = row?.dataset.name || a.dataset.name; if(!['toggle','upd-pick','upd-all','man-all'].includes(a.dataset.act)) e.preventDefault();
+    Promise.resolve(actions[a.dataset.act]?.(a, name)).catch(err=>toast(err.message,true)); return; }
+  if(row?.dataset.edit !== undefined){ const n=row.dataset.edit; S.editSet.has(n)?S.editSet.delete(n):S.editSet.add(n); renderPackEditor(); return; }
+  if(row?.dataset.name){ const t=S.tab; if(S.sel[t]!==row.dataset.name){ S.sel[t]=row.dataset.name; if(t!=='packs') S.mode=S.mode; S.editPack=null; }
+    document.querySelectorAll('#table .sel').forEach(r=>r.classList.remove('sel')); row.classList.add('sel'); renderDetails(); }
+});
+document.addEventListener('dblclick', e=>{
+  const row=e.target.closest('#table .tr, #table .card'); if(!row || e.target.closest('.chk')) return;
+  const n=row.dataset.name, t=S.tab;
+  if(t==='manage'){ const m=S.by.get(n); const v=!isOn(m); if(v===m.enabled) delete S.pending[n]; else S.pending[n]=v; renderAll(); }
+  if(t==='browse' && !S.by.has(n)) queueInstall(n);
+  if(t==='updates') queueUpdate([n]);
+});
+document.addEventListener('keydown', e=>{
+  if(e.target.matches('input,textarea,select') || modal.cancel) return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){ const rows=[...document.querySelectorAll('#table .tr, #table .card')]; if(!rows.length) return;
+    let i=rows.findIndex(r=>r.classList.contains('sel')); i = e.key==='ArrowDown'?Math.min(rows.length-1,i+1):Math.max(0,i-1);
+    rows[i].click(); rows[i].scrollIntoView({block:'nearest'}); e.preventDefault(); }
+  if(e.key===' ' && S.tab==='manage' && S.sel.manage){ const c=document.querySelector('#table .tr.sel .chk'); if(c){ c.click(); e.preventDefault(); } }
+});
+
+// ---------------------------------------------------------------- settings
+async function openSettings(){
+  const c=S.cfg;
+  const html = `
+    <div class="sect">Язык / Language</div>
+    <div class="field"><label>Язык / Language</label><select id="s-lang"><option value="auto" ${(c.lang||'auto')==='auto'?'selected':''}>Как в системе / System</option>${LANGS.map(([k,n])=>`<option value="${k}" ${c.lang===k?'selected':''}>${n}</option>`).join('')}</select><span></span><span></span></div>
+    <div class="hint">Язык интерфейса и названий модов. Названия модов берутся из их собственной локализации.</div>
+    <div class="sect">Пути</div>
+    <div class="field"><label>Папка модов</label><input type="text" id="s-mods" value="${esc(c.mods_dir)}"><button class="btn" id="s-mods-b">Обзор</button><span></span></div>
+    <div class="hint">Папка с <code>mod-list.json</code> и zip-файлами модов.</div>
+    <div class="field"><label>Папка игры</label><input type="text" id="s-game" value="${esc(c.game_dir)}"><button class="btn" id="s-game-b">Обзор</button><button class="btn" id="s-detect">Найти</button></div>
+    <div class="hint">Папка с <code>bin\\x64\\factorio.exe</code>. «Найти» определит её и папку модов по <code>config-path.cfg</code>.</div>
+    <div class="sect">Версия игры</div>
+    <div class="field"><label>Версии Factorio</label><input type="text" id="s-fv" value="${esc((c.factorio_versions||[]).join(', '))}"><span></span><span></span></div>
+    <div class="hint">Ставятся только релизы для этих версий, через запятую: <code>2.1</code> или <code>2.1, 2.0</code>.</div>
+    <div class="sect">Аккаунт factorio.com</div>
+    <div class="field"><label>Имя пользователя</label><input type="text" id="s-user" value="${esc(c.username)}" autocomplete="off"><span></span><span></span></div>
+    <div class="field"><label>Токен</label><input type="password" id="s-token" autocomplete="new-password" placeholder="${c.has_token?'•••••••• сохранён'+(c.credentials_from_game?' (из игры)':''):'вставьте токен'}"><button class="btn red" id="s-clear">Стереть</button><span></span></div>
+    <div class="hint">${c.credentials_from_game?'Логин и токен взяты из <code>player-data.json</code> игры. ':''}Токен — на странице <a data-act="ext" data-url="https://factorio.com/profile">factorio.com/profile</a>. Хранится только на этом компьютере.</div>
+    <div class="sect">Поведение</div>
+    <label class="opt"><input type="checkbox" class="chk" id="s-keep" ${c.keep_old_versions?'checked':''}> Оставлять старые версии при обновлении</label>
+    <label class="opt"><input type="checkbox" class="chk" id="s-opt" ${c.install_optional_deps?'checked':''}> Устанавливать необязательные зависимости</label>
+    <div class="sect">Оформление</div>
+    <div class="field"><label>Задний фон</label><select id="s-bg">
+      <option value="off" ${c.background==='off'?'selected':''}>Без фона</option>
+      <option value="image" ${['image','sim',undefined,''].includes(c.background)?'selected':''}>Картинка из игры</option>
+      <option value="live" ${c.background==='live'?'selected':''}>Живой фон (движение и дым)</option>
+</select><span></span><span></span></div>
+    <div class="hint">Картинка главного меню берётся из папки игры.</div>
+    <label class="opt"><input type="checkbox" class="chk" id="s-sound" ${c.sound!==false?'checked':''}> Звуки интерфейса из игры</label>
+    <div class="field"><label>Громкость</label><input type="range" id="s-vol" min="0" max="100" value="${c.volume??60}"><span id="s-vol-v">${c.volume??60}%</span><span></span></div>
+    <div class="hint">Окно двигается за заголовок «Моды»; двойной щелчок по заголовку возвращает его на место.</div>`;
+  const p = modal('Настройки', html, [['Отмена','',null],['Сохранить','green',()=>({
+    mods_dir:$('s-mods').value.trim(), game_dir:$('s-game').value.trim(), factorio_versions:$('s-fv').value.split(','),
+    username:$('s-user').value.trim(), token:$('s-token').value.trim()||undefined,
+    keep_old_versions:$('s-keep').checked, install_optional_deps:$('s-opt').checked, background:$('s-bg').value, lang:$('s-lang').value,
+    sound:$('s-sound').checked, volume:+$('s-vol').value })]]);
+  $('s-vol').oninput=e=>{ $('s-vol-v').textContent=e.target.value+'%'; };
+  $('s-vol').onchange=e=>{ const keep={...S.cfg}; S.cfg.volume=+e.target.value; S.cfg.sound=true; playSound('click'); S.cfg.volume=keep.volume; S.cfg.sound=keep.sound; };
+  $('s-bg').onchange=e=>applyBackground(e.target.value);  // сразу показать выбранный фон
+  p.then(v=>{ if(!v) applyBackground(S.cfg.background); });  // отмена — вернуть прежний
+  const browse = async (id)=>{ const p=await browseFolder($(id).value); if(p) $(id).value=p; };
+  $('s-mods-b').onclick=()=>browse('s-mods'); $('s-game-b').onclick=()=>browse('s-game');
+  $('s-detect').onclick=async()=>{ const r=await post('/api/detect',{game_dir:$('s-game').value.trim()}); if(!r.game_dir){ toast('Игра не найдена — укажите путь вручную',true); return; }
+    $('s-game').value=r.game_dir; if(r.mods_dir) $('s-mods').value=r.mods_dir; if(r.version) $('s-fv').value=r.version; toast(`Найдено: Factorio ${r.version}, моды в ${r.mods_dir}`); };
+  $('s-clear').onclick=async()=>{ S.cfg=await post('/api/settings',{clear_token:true}); $('s-token').placeholder='вставьте токен'; toast('Токен стёрт'); renderBottom(); };
+  const v = await p; if(!v) return;
+  const dirChanged = v.mods_dir !== c.mods_dir || v.factorio_versions.join() !== (c.factorio_versions||[]).join();
+  try{ S.cfg = await post('/api/settings', v); setLanguage(S.cfg.lang_effective||'ru'); toast('Настройки сохранены'); S.pending={};
+    await loadState(); if(dirChanged){ S.updates=null; S.portal.loaded=false; checkUpdates(true); } }catch(e){ toast(e.message,true); }
+}
+
+async function quit(){
+  const msgs=[]; if(Object.keys(S.pending).length) msgs.push('Есть неподтверждённые изменения — они будут потеряны.');
+  if(S.jobs.active) msgs.push('Загрузки ещё идут и будут прерваны.');
+  if(!await confirmBox('Выход', (msgs.join('<br>')||'Закрыть менеджер модов?'), 'Выйти', !!msgs.length)) return;
+  if(window.fmmWin){ window.fmmWin.close(); return; }  // программа: закрыть окно целиком
+  await post('/api/shutdown').catch(()=>{});
+  document.body.innerHTML='<div class="win" style="flex:none;margin:auto;width:auto;padding:16px 30px"><h1 style="color:var(--heading);margin:0;font-size:18px">Менеджер модов закрыт</h1><p style="color:#aaa">Окно можно закрыть.</p></div>';
+  window.close();
+}
+
+// ---------------------------------------------------------------- game assets
+async function loadGameAssets(){
+  try{
+    const img = new Image(); img.src = '/gui/atlas.png'; await img.decode();
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    const crop = (x,y,w=17,h=17) => { cv.width=w; cv.height=h; cx.clearRect(0,0,w,h); cx.drawImage(img,x,y,w,h,0,0,w,h); return `url(${cv.toDataURL()})`; };
+    const px = (x,y) => { cv.width=1; cv.height=1; cx.drawImage(img,x,y,1,1,0,0,1,1); const d=cx.getImageData(0,0,1,1).data; return `rgb(${d[0]},${d[1]},${d[2]})`; };
+    const S_ = {
+      'btn':[0,17],'btn-h':[34,17],'btn-c':[51,17],'btn-d':[17,17],'btn-sel':[225,17],
+      'green':[68,17],'green-h':[102,17],'green-c':[119,17],'red':[136,17],'red-h':[170,17],
+      'tab':[102,0],'tab-sel':[136,0],'tab-h':[153,0],'text':[248,0],'text-f':[265,0],
+      'frame':[0,0],'pbar-bg':[296,48],'pbar':[313,48],
+      'chk':[0,132,28,28],'chk-h':[56,132,28,28],'chk-mark':[112,132,28,28],
+    };
+    const root = document.documentElement.style;
+    for(const [k,v] of Object.entries(S_)) root.setProperty('--s-'+k, crop(...v));
+    root.setProperty('--c-deep', px(42,8));
+    document.body.classList.add('ga');
+  }catch(e){ /* нет папки игры — остаётся обычное оформление */ }
+}
+
+// ---------------------------------------------------------------- перетаскивание окон за заголовок (как в игре)
+function clampDrag(el){
+  const r=el.getBoundingClientRect(), keep=90;
+  let {x,y}=el._drag||{x:0,y:0};
+  if(r.right < keep) x += keep - r.right;
+  if(r.left > innerWidth - keep) x -= r.left - (innerWidth - keep);
+  if(r.top < 0) y -= r.top;
+  if(r.top > innerHeight - 40) y -= r.top - (innerHeight - 40);
+  el._drag={x,y}; el.style.transform=`translate(${x}px,${y}px)`;
+}
+function resetDrag(el, key){ if(!el) return; el._drag={x:0,y:0}; el.style.transform=''; if(key) try{ localStorage.removeItem(key); }catch{} }
+function makeDraggable(el, handle, key){
+  el._drag={x:0,y:0};
+  if(key){ try{ const s=JSON.parse(localStorage.getItem(key)||'null'); if(s){ el._drag=s; el.style.transform=`translate(${s.x}px,${s.y}px)`; requestAnimationFrame(()=>clampDrag(el)); } }catch{} }
+  handle.style.cursor='move';
+  handle.addEventListener('mousedown', e=>{
+    if(e.button!==0 || e.target.closest('button,input,select,a')) return;
+    e.preventDefault();
+    const sx=e.clientX, sy=e.clientY, ox=el._drag.x, oy=el._drag.y;
+    document.body.classList.add('dragging');
+    const mv=ev=>{ el._drag={x:ox+ev.clientX-sx, y:oy+ev.clientY-sy}; el.style.transform=`translate(${el._drag.x}px,${el._drag.y}px)`; };
+    const up=()=>{ document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up); document.body.classList.remove('dragging');
+      clampDrag(el); if(key) try{ localStorage.setItem(key, JSON.stringify(el._drag)); }catch{} };
+    document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+  });
+  handle.addEventListener('dblclick', e=>{ if(!e.target.closest('button,input,select,a')) resetDrag(el,key); });  // двойной щелчок — вернуть на место
+  addEventListener('resize', ()=>clampDrag(el));
+}
+makeDraggable(document.querySelector('.win'), document.querySelector('.win > .win-title'), 'fmm.win.pos');
+// окно программы без рамки: показываем свои кнопки окна; двойной щелчок по верхней полосе — развернуть/восстановить
+// окно программы (Qt, без рамки): свои кнопки окна, перетаскивание за верхнюю полосу, двойной щелчок — развернуть
+function initWindowControls(){ if(!window.fmmWin) return; $('wctl').hidden=false; document.body.classList.add('framed'); }
+window.addEventListener('fmmready', initWindowControls); initWindowControls();
+$('topbar').addEventListener('mousedown', e=>{ if(e.button===0 && window.fmmWin && !e.target.closest('button')) window.fmmWin.startMove(); });
+$('topbar').addEventListener('dblclick', e=>{ if(window.fmmWin && !e.target.closest('button')) window.fmmWin.toggleMaximize(); });
+
+makeDraggable(document.querySelector('#mbg .modal'), document.querySelector('#mbg .modal .win-title'));
+
+// ---------------------------------------------------------------- звуки интерфейса из игры
+const SND_FILES = {click:'gui-click', tab:'gui-tab', check:'gui-checkbox-click', green:'gui-green-confirm', red:'gui-red-button',
+  back:'gui-back', close:'gui-close', list:'list-box-click', dropdown:'gui-dropdown-open', done:'gui-green-button'};
+const SND_CACHE = {};
+function playSound(name){
+  if(S.cfg.sound===false) return;
+  const file=SND_FILES[name]; if(!file) return;
+  try{
+    let base=SND_CACHE[name]; if(!base){ base=SND_CACHE[name]=new Audio(`/game/core/sound/${file}.ogg`); base.preload='auto'; }
+    const a=base.cloneNode(); a.volume=Math.max(0,Math.min(1,(S.cfg.volume??60)/100)); a.play().catch(()=>{});
+  }catch{}
+}
+document.addEventListener('click', e=>{
+  const t=e.target;
+  if(t.closest('.chk')) return playSound('check');
+  if(t.closest('.tab')) return playSound('tab');
+  if(t.closest('.arrow.back')) return playSound('back');
+  if(t.closest('.arrow.go:not(:disabled),.btn.green:not(:disabled)')) return playSound('green');
+  if(t.closest('.btn.red,.icon-btn.trash')) return playSound('red');
+  if(t.closest('.icon-btn.close')) return playSound('close');
+  if(t.closest('.btn:not(:disabled),.icon-btn,.side .it,.ban')) return playSound('click');
+  if(t.closest('#table .tr:not(.th),#table .card,[data-edit]')) return playSound('tab');  // выбор мода — как в игре, звук вкладки
+}, true);
+document.addEventListener('mousedown', e=>{ if(e.target.closest('select')) playSound('dropdown'); }, true);
+
+
+// ---------------------------------------------------------------- start
+loadState().then(()=>{ pollJobs(); loadPacks(); if(S.mods.length) checkUpdates(true); });
+setInterval(()=>{ if(!modal.cancel && S.editPack===null) loadState(); }, 20000);
+</script>
+</body>
+</html>
