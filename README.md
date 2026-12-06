@@ -71,6 +71,10 @@ py -3 app.py
 
 Репозиторий **не содержит** файлов Factorio. Фон, шрифты (Lilittium, Titillium Web), иконки и звуки программа читает во время работы из **вашей установленной игры**. Если игра не найдена, используются стандартные шрифты и фон.
 
+## Благодарности
+
+Игровой вид интерфейса (фаски кнопок, панелей, вкладок, полей и чекбоксов чистым CSS) основан на рецептах из проекта [atyrode/factorio-gui-web-editor](https://github.com/atyrode/factorio-gui-web-editor).
+
 ## Лицензия
 
 [GNU General Public License v3.0](LICENSE) (GPL-3.0-or-later).
@@ -89,5 +93,7 @@ Factorio — товарный знак Wube Software. Этот проект не
 - **From source:** `py -3 -m pip install -r requirements.txt`, then `py -3 app.py`.
 - **Build:** `build.bat` produces the portable build and the installer.
 - Downloading from the portal needs your factorio.com username and token (taken from the game's `player-data.json` when available). The token stays on your computer.
+
+The game-style CSS (bevelled buttons, panels, tabs, inputs, checkboxes) is based on recipes from [atyrode/factorio-gui-web-editor](https://github.com/atyrode/factorio-gui-web-editor).
 
 Licensed under the [GNU GPL v3.0](LICENSE) (GPL-3.0-or-later). Factorio is a trademark of Wube Software; this project is not affiliated with or endorsed by Wube Software.
