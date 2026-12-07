@@ -238,8 +238,13 @@ a:hover{color:#bfe0ff}
 .dep{display:flex;align-items:center;gap:6px}
 .dep i{width:13px;height:13px;flex:none;background:#8e8e8e;box-shadow:0 0 0 1px #000;position:relative}
 .dep i::after{content:"";position:absolute;left:3px;right:3px;top:5px;height:2px;background:#222}
-.dep.have i{background:#1d1c1d}.dep.have i::after{display:none}
-.dep.req{color:var(--req)} .dep.opt{color:var(--opt)} .dep.inc{color:var(--req);text-decoration:line-through}
+.dep{cursor:pointer}.dep:hover span{text-decoration:underline}
+.dep.have{cursor:default}.dep.have:hover span{text-decoration:none}
+.dep.k-req{color:#e8e8e8}.dep.k-req.s-miss{color:var(--req)}
+.dep.k-opt{color:var(--opt)}.dep.k-rec{color:#c58cff}.dep.k-inc{color:#ff5f5f}
+.dep.s-off i{background:#1d1c1d}.dep.s-off i::after{display:none}
+.dep.s-on i{background:#f3a93a}.dep.s-on i::after{left:4px;top:1px;width:3px;height:7px;right:auto;background:none;border:solid #2a1a00;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.dep.k-inc.s-on span{text-decoration:underline wavy #ff5f5f}
 .changelog{font:12px/1.45 Consolas,monospace;white-space:pre-wrap;color:#dcdcdc;margin:0}
 .changelog .vh{color:var(--heading);font-weight:700}
 .changelog .new{color:var(--ok)}
@@ -811,16 +816,34 @@ function titleGroup(t){
   if(native) return 1; if(cyr||lat||/\d/.test(c)) return 3; return /[«"'(\[]/.test(c) ? 0 : 2;
 }
 function titleCmp(a,b){ return titleGroup(a)-titleGroup(b) || TCOLL.compare(a,b); }
+// Зависимости как в игре: обязательные → необязательные (оранжевые) → рекомендуемые (фиолетовые) → несовместимые (красные).
+// Значок слева: оранжевая галочка — мод включён, пустой квадрат — установлен, но выключен, чёрточка — не установлен.
+// Нажатие — переход к моду: установленный в списке «Управление», иначе на вкладку «Просмотр и установка».
+function goToMod(name){
+  S.mode='info';
+  if(S.by.has(name)){                        // установлен — показать в списке «Управление»
+    S.q.manage=''; S.sOpen.manage=false; S.filter='all'; S.sel.manage=name; setTab('manage');
+    document.querySelector(`#table .tr[data-name="${CSS.escape(name)}"]`)?.scrollIntoView({block:'center'});
+  } else {                                   // нет — найти на портале
+    const P=S.portal; S.q.browse=name; P.searchOpen=true; P.page=1; S.sel.browse=name; setTab('browse'); searchPortal();
+  }
+}
 function depsHtml(deps){
   if(!deps || !deps.length) return '<span class="dim">Нет</span>';
-  return '<div class="deps">'+deps.map(raw=>{
-    const m=/^\s*(\(\?\)|\?|!|~|\+)?\s*(.+?)\s*(?:(<=|>=|<|>|=)\s*([\d.]+))?\s*$/.exec(raw||''); if(!m) return '';
-    const kind={'!':'inc','?':'opt','(?)':'opt','~':'req','+':'req'}[m[1]]||'req', name=m[2];
-    const have = BUILTIN.has(name) || S.by.has(name);
-    let cls = have ? 'have' : kind;
-    if(kind==='inc') cls = have ? 'inc' : 'have';
-    const label = esc(name)+(m[3]?` ${esc(m[3])} ${esc(m[4])}`:'')+(kind==='opt'?' (необязательно)':'')+(kind==='inc'?' (несовместим)':'')+(m[1]==='(?)'?' (скрыто)':'');
-    return `<div class="dep ${cls}"><i></i><span>${label}</span></div>`; }).join('')+'</div>';
+  const ORDER={req:0,opt:1,rec:2,inc:3};
+  const list = deps.map(raw=>{
+    const m=/^\s*(\(\?\)|\?|!|~|\+)?\s*(.+?)\s*(?:(<=|>=|<|>|=)\s*([\d.]+))?\s*$/.exec(raw||''); if(!m) return null;
+    const kind={'!':'inc','?':'opt','(?)':'opt','+':'rec'}[m[1]]||'req';
+    return {kind, name:m[2], op:m[3], ver:m[4], hidden:m[1]==='(?)'};
+  }).filter(Boolean).sort((a,b)=>ORDER[a.kind]-ORDER[b.kind] || a.hidden-b.hidden);
+  return '<div class="deps">'+list.map(d=>{
+    const mod=S.by.get(d.name), have=!!mod||BUILTIN.has(d.name), on = mod ? isOn(mod) : d.name==='base';
+    const st = on ? 'on' : have ? 'off' : 'miss';
+    const label = esc(d.name)+(d.op?` ${esc(d.op)} ${esc(d.ver)}`:'')
+      +({opt:' (необязательно)',rec:' (рекомендуется)',inc:' (несовместим)'}[d.kind]||'')+(d.hidden?' (скрыто)':'');
+    const tip = {on:'Включён', off:'Установлен, отключён', miss:'Не установлен'}[st];
+    return `<div class="dep k-${d.kind} s-${st}" data-act="dep-go" data-name="${esc(d.name)}" title="${tip}"><i></i><span>${label}</span></div>`;
+  }).join('')+'</div>';
 }
 function changelogHtml(text, since){
   if(!text) return '<span class="dim">Список изменений отсутствует</span>';
@@ -890,7 +913,7 @@ async function renderPortalDetails(name, token){
     const thumb = thumbSrc && !/placeholder/.test(thumbSrc) ? `<img class="thumb" src="https://assets-mod.factorio.com${esc(thumbSrc)}">` : THUMB_NONE;
     const spaceAge = (item.space_age || f?.requires_space_age) ? `<div class="dep have"><span class="sa-ico">✦</span><span>Мод Space Age</span></div>` : '';
     const wait = '<span class="spin"></span>';
-    el.innerHTML = head(title,btns)+`<div class="det-body">
+    el.innerHTML = head(item.title || f?.title || title,btns)+`<div class="det-body">
       <div class="det-top"><div class="desc">${esc(item.summary || f?.summary || '')}</div>${thumb}</div>
       <div class="props">
         <div class="k">Статус</div><div>${have?`Установлен ${esc(have.version)}${isOn(have)?'':' (отключён)'}`:'Не установлен'}</div>
@@ -1138,6 +1161,7 @@ const actions = {
     return queueUpdate([...shown, ...hidden]); },
   'update-one': (el)=>queueUpdate([el.dataset.name]),
   'recheck': ()=>checkUpdates(false),
+  'dep-go': (el)=>goToMod(el.dataset.name),
   'mode': ()=>{ S.mode = S.mode==='changelog'?'info':'changelog'; renderDetails(); },
   'ext': (el)=>post('/api/open',{what:'ext',url:el.dataset.url}),
   'portal-page': (el)=>post('/api/open',{what:'url',name:el.dataset.name}),

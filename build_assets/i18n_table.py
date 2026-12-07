@@ -7,6 +7,8 @@ T = {
 "(дополнение)": ["(expansion)", "(доповнення)", "(Erweiterung)", "(dodatek)", "(expansión)"],
 "(из игры)": ["(from the game)", "(з гри)", "(aus dem Spiel)", "(z gry)", "(del juego)"],
 "(не подтверждено)": ["(not confirmed)", "(не підтверджено)", "(nicht bestätigt)", "(niepotwierdzone)", "(sin confirmar)"],
+"(рекомендуется)": ["(recommended)", "(рекомендовано)", "(empfohlen)", "(zalecane)", "(recomendado)"],
+"Установлен, отключён": ["Installed, disabled", "Встановлено, вимкнено", "Installiert, deaktiviert", "Zainstalowany, wyłączony", "Instalado, desactivado"],
 "(необязательно)": ["(optional)", "(необов'язково)", "(optional)", "(opcjonalnie)", "(opcional)"],
 "(несовместим)": ["(incompatible)", "(несумісний)", "(inkompatibel)", "(niekompatybilny)", "(incompatible)"],
 "(нет версии для вашей игры)": ["(no version for your game)", "(немає версії для вашої гри)", "(keine Version für Ihr Spiel)", "(brak wersji dla twojej gry)", "(no hay versión para tu juego)"],

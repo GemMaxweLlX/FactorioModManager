@@ -1,0 +1,27 @@
+# Белый список: в репозиторий попадают только исходники.
+# Всё остальное (config.json с токеном factorio.com, кэш, модпаки, логи, сборки, скриншоты, чужие моды) — игнорируется.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/requirements.txt
+!/app.py
+!/index.html
+!/run.bat
+!/build.bat
+!/i18n/
+!/docs/
+!/build_assets/
+
+# внутри build_assets — только скрипты и иконка
+/build_assets/*
+!/build_assets/fmm.ico
+!/build_assets/prune.py
+!/build_assets/setup_app.py
+!/build_assets/i18n_table.py
+!/build_assets/make_i18n.py
+!/build_assets/strings_ru.json
+
+__pycache__/
+*.pyc
