@@ -14,7 +14,7 @@ import zipfile
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "Factorio Mod Manager"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 EXE = "FactorioModManager.exe"
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FactorioModManager"
 RES = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
