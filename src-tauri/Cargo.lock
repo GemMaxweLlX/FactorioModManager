@@ -1026,6 +1026,7 @@ dependencies = [
 name = "factorio-mod-manager"
 version = "2.0.0"
 dependencies = [
+ "base64 0.22.1",
  "encoding_rs",
  "native-tls",
  "open",

@@ -1,5 +1,5 @@
 //! Локальный HTTP-сервер для интерфейса: тот же API (/api/...), что у Python-версии, поэтому index.html не меняется.
-use crate::config::{self, cfg, cfg_mut, cfg_str, default_data_dir, mods_dir, public_config, save_config, FACTORIO_LOCALE, PORTAL};
+use crate::config::{self, cfg_mut, cfg_str, default_data_dir, mods_dir, public_config, save_config, FACTORIO_LOCALE, PORTAL};
 use crate::portal::{self, Error};
 use crate::util::*;
 use crate::{detect, installs, jobs, mods, packs};
@@ -191,11 +191,12 @@ fn get(p: &str, qs: &HashMap<String, String>) -> Result<Resp, Error> {
         })),
         "/api/jobs" => ok(jobs::snapshot()),
         "/api/installs" => ok(installs::list()),
-        "/api/packs" => ok(json!({
-            "packs": packs::load_packs().iter().map(packs::pack_status).collect::<Vec<_>>(),
-            "active": cfg().get("active_pack").cloned().unwrap_or(Value::Null),
-            "current": packs::current_enabled(),
-        })),
+        "/api/packs" => ok(packs::list()),
+        "/api/packs/thumb" => match packs::thumb(q(qs, "key")) {
+            Some(b) => bytes(b, "image/png", None),
+            None => not_found("no thumb"),
+        },
+        "/api/packs/suggest_name" => ok(json!({"name": packs::suggest_name(q(qs, "title"))})),
         "/api/portal/info" => ok(portal::mod_info(q(qs, "name"))?),
         "/api/portal/gsearch" => {
             let a = portal::GameSearch {
@@ -318,23 +319,28 @@ fn post(p: &str, b: &Value) -> Result<Resp, Error> {
             jobs::cancel_jobs();
             ok(json!({"ok": true}))
         }
-        "/api/packs/save" => ok(packs::save_pack(
-            s(b, "name"),
-            &strs(b, "mods"),
-            b.get("old_name").and_then(Value::as_str),
-            s(b, "description"),
-        )?),
+        "/api/packs/create" => ok(packs::create(b)?),
         "/api/packs/delete" => {
-            packs::delete_pack(s(b, "name"))?;
+            packs::delete(s(b, "key"))?;
             ok(json!({"ok": true}))
         }
-        "/api/packs/apply" => {
-            packs::apply_pack(s(b, "name"))?;
-            ok(json!({"ok": true}))
-        }
+        "/api/packs/apply" => ok(json!({"missing": packs::apply(s(b, "key"))?})),
         "/api/packs/launch" => {
-            ok(packs::launch_pack(s(b, "name"), b.get("download_missing").and_then(Value::as_bool).unwrap_or(true))?)
+            ok(packs::launch(s(b, "key"), b.get("download_missing").and_then(Value::as_bool).unwrap_or(true))?)
         }
+        "/api/packs/import" => {
+            // путь — из интерфейса, иначе системный диалог выбора файла
+            let path = match Some(s(b, "path")).filter(|p| !p.is_empty()) {
+                Some(p) => p.to_string(),
+                None => match rfd::FileDialog::new().set_title("Модпак Factorio (zip)").add_filter("Модпак Factorio", &["zip"]).pick_file() {
+                    Some(p) => p.to_string_lossy().into_owned(),
+                    None => return ok(json!({"cancelled": true})),
+                },
+            };
+            ok(packs::import(&path)?)
+        }
+        "/api/packs/export" => ok(packs::export(s(b, "key"))?),
+        "/api/packs/migrate" => ok(packs::migrate(s(b, "key"))?),
         "/api/settings" => {
             settings(b);
             ok(public_config())
@@ -418,7 +424,7 @@ fn settings(b: &Value) {
         if let Some(v) = b.get("volume").and_then(Value::as_f64) {
             c.insert("volume".into(), json!((v as i64).clamp(0, 100)));
         }
-        for k in ["mods_dir", "data_dir", "game_dir", "keep_old_versions", "install_optional_deps"] {
+        for k in ["mods_dir", "data_dir", "game_dir", "keep_old_versions", "install_optional_deps", "pack_author"] {
             if let Some(v) = b.get(k) {
                 c.insert(k.into(), v.clone());
             }

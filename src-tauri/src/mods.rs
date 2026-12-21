@@ -116,6 +116,12 @@ pub fn info_from_zip(path: &Path) -> Result<Option<Obj>, String> {
     let top = first.rsplit_once('/').map(|(t, _)| t.to_string()).unwrap_or_default();
     let tname = if top.is_empty() { "thumbnail.png".to_string() } else { format!("{top}/thumbnail.png") };
     info.insert("_thumb".into(), if names.contains(&tname) { json!(tname) } else { Value::Null });
+    // модпак: в архиве нет ничего, кроме info.json, иконки и списка изменений (ни одного .lua)
+    let only_meta = names.iter().filter(|n| !n.ends_with('/')).all(|n| {
+        let base = n.rsplit('/').next().unwrap_or("");
+        depth(n) <= 1 && matches!(base, "info.json" | "thumbnail.png" | "changelog.txt")
+    });
+    info.insert("_modpack".into(), json!(only_meta));
     Ok(Some(info))
 }
 
@@ -158,7 +164,7 @@ fn scan_cache_path() -> PathBuf {
 }
 
 fn cache_tag() -> String {
-    format!("{}/rs1", mod_lang())
+    format!("{}/rs2", mod_lang())
 }
 
 pub fn clear_info_cache() {
@@ -371,6 +377,7 @@ pub fn scan_mods_at(d: &Path, gd: &str) -> Vec<Value> {
                 "kind": kind,
                 "size": if kind == "zip" { e.metadata().map(|m| m.len()).unwrap_or(0) } else { 0 },
                 "has_thumb": truthy(info.get("_thumb")),
+                "modpack": kind == "zip" && truthy(info.get("_modpack")),
                 "error": info.get("_error").cloned().unwrap_or(Value::Null),
             });
             match found.get_mut(&name) {
@@ -475,6 +482,11 @@ fn read_member(rec: &Value, full: &Path, member: &str) -> Option<Vec<u8>> {
         return zip_read(&mut z, &path);
     }
     fs::read(full.join(member)).ok()
+}
+
+/// Файл из zip мода (путь внутри — от папки мода), например thumbnail.png модпака в папке другой установки.
+pub fn zip_member(path: &Path, member: &str) -> Option<Vec<u8>> {
+    read_member(&json!({"kind": "zip"}), path, member)
 }
 
 pub fn thumb_bytes(name: &str) -> Option<Vec<u8>> {
