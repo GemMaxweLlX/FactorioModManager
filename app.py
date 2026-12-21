@@ -954,8 +954,10 @@ _job_queue = []
 
 
 FINISHED = ("done", "error", "skipped", "cancelled")
-BATCH = {"total": 0, "done": 0, "errors": 0, "current": None, "after": None}
+BATCH = {"total": 0, "done": 0, "errors": 0, "running": [], "after": None}
 CANCEL = threading.Event()
+DOWNLOAD_WORKERS = 3  # сколько модов качается одновременно: моды маленькие, больше всего времени уходит на ожидание портала
+_deps_lock = threading.Lock()  # параллельные загрузки не должны дважды поставить в очередь одну зависимость
 
 
 class Cancelled(Exception):
@@ -971,7 +973,7 @@ def new_job(kind, name, version=None, auto=False):
     job = {"id": jid, "kind": kind, "name": name, "version": version, "state": "queued",
            "progress": 0.0, "message": "В очереди", "auto": auto, "created": time.time()}
     with _job_cv:
-        if not _job_queue and BATCH["current"] is None:
+        if not _job_queue and not BATCH["running"]:
             BATCH.update(total=0, done=0, errors=0, auth_error=None)  # новая партия загрузок
             for j in list(JOB_ORDER):
                 if JOBS[j]["state"] in FINISHED:
@@ -987,11 +989,14 @@ def new_job(kind, name, version=None, auto=False):
 
 def jobs_snapshot():
     with _job_cv:
-        cur = JOBS.get(BATCH["current"]) if BATCH["current"] else None
+        running = [JOBS[j] for j in BATCH["running"] if j in JOBS]
+        # для полосы загрузки — тот, что идёт дольше всех (первый запущенный)
+        cur = running[0] if running else None
         return {"jobs": [{k: v for k, v in JOBS[j].items() if not k.startswith("_")} for j in JOB_ORDER[-300:]],
                 "batch": {k: BATCH[k] for k in ("total", "done", "errors")},
                 "auth_error": BATCH.get("auth_error"),
                 "current": {k: v for k, v in cur.items() if not k.startswith("_")} if cur else None,
+                "running": len(running),
                 "active": bool(_job_queue) or cur is not None}
 
 
@@ -1002,7 +1007,7 @@ def cancel_jobs():
             BATCH["done"] += 1
         _job_queue.clear()
         BATCH["after"] = None
-        if BATCH["current"]:
+        if BATCH["running"]:
             CANCEL.set()
 
 
@@ -1024,17 +1029,51 @@ def remember_releases(portal_items):
             _RELEASES[name] = (now, item.get("releases") or [])
 
 
-def get_releases(name):
-    """Список релизов мода: из кэша проверки обновлений, иначе лёгкий запрос namelist (без changelog)."""
+def _cached_releases(name):
     with lock:
         c = _RELEASES.get(name)
-    if c and time.time() - c[0] < 1800:
-        return c[1]
-    items = portal_batch([name])
-    if name not in items:
+    return c[1] if c and time.time() - c[0] < 1800 else None
+
+
+def get_releases(name):
+    """Список релизов мода: из кэша проверки обновлений, иначе лёгкий запрос namelist (без changelog).
+    Запрос берёт сразу и все моды из очереди загрузок, чьих версий ещё нет, — следующим запрашивать уже не нужно."""
+    rels = _cached_releases(name)
+    if rels is not None:
+        return rels
+    with _prefetch_lock:  # если общий запрос уже идёт — дождаться его, а не спрашивать портал отдельно
+        if _cached_releases(name) is None:
+            _prefetch_releases(extra=[name], quiet=False)
+    rels = _cached_releases(name)
+    if rels is None:
         raise RuntimeError(f"Мод «{name}» не найден на портале")
-    remember_releases(items)
-    return items[name].get("releases") or []
+    return rels
+
+
+_prefetch_lock = threading.Lock()
+
+
+def prefetch_releases():
+    """Версии всех модов из очереди — одним пакетным запросом к порталу вместо запроса на каждый мод."""
+    with _prefetch_lock:
+        _prefetch_releases()
+
+
+def _prefetch_releases(extra=(), quiet=True):
+    with _job_cv:
+        names = [JOBS[j]["name"] for j in _job_queue + BATCH["running"]
+                 if j in JOBS and JOBS[j]["kind"] in ("install", "update", "download")]
+    need = sorted({n for n in list(extra) + names if _cached_releases(n) is None})
+    if not need or (quiet and len(need) < 2):
+        return  # один мод get_releases запросит сам, когда до него дойдёт очередь
+    try:
+        remember_releases(portal_batch(need))
+        if len(need) > 1:
+            print(f"[jobs] версии {len(need)} модов получены одним запросом")
+    except Exception as e:
+        if not quiet:
+            raise
+        print(f"[jobs] предзагрузка версий не удалась: {e}")  # не страшно: каждый мод запросит свои версии сам
 
 
 def pick_release(name, version=None):
@@ -1051,6 +1090,12 @@ def pick_release(name, version=None):
 
 def queue_missing_deps(deps, parent):
     """После скачивания: поставить в очередь недостающие/устаревшие обязательные зависимости."""
+    with _deps_lock:
+        _queue_missing_deps(deps, parent)
+    prefetch_releases()  # версии новых зависимостей — тоже одним запросом
+
+
+def _queue_missing_deps(deps, parent):
     installed = {m["name"]: m["version"] for m in scan_mods()}
     with _job_cv:
         queued = {j["name"] for j in JOBS.values() if j["state"] not in FINISHED}
@@ -1336,25 +1381,46 @@ def run_job(job):
         job.pop("_rel", None)
 
 
+def _next_job():
+    """Следующая задача из очереди; мод, который уже качается в другом потоке, пропускаем — дойдём до него позже."""
+    busy = {JOBS[j]["name"] for j in BATCH["running"] if j in JOBS}
+    for i, jid in enumerate(_job_queue):
+        if jid not in JOBS or JOBS[jid]["name"] not in busy:
+            return _job_queue.pop(i)
+    return None
+
+
 def job_worker():
     while True:
         with _job_cv:
-            while not _job_queue:
+            while True:
+                jid = _job_queue and _next_job()
+                if jid:
+                    break
                 _job_cv.wait()
-            jid = _job_queue.pop(0)
             job = JOBS.get(jid)
-            BATCH["current"] = jid
+            BATCH["running"].append(jid)
+            # началась партия загрузок — сразу берём версии всей очереди. Замок занимаем, пока очередь
+            # ещё у нас: другие потоки в get_releases дождутся общего запроса, а не пойдут на портал сами
+            first = len(BATCH["running"]) == 1 and _prefetch_lock.acquire(blocking=False)
+        if first:
+            try:
+                _prefetch_releases()
+            finally:
+                _prefetch_lock.release()
         if job:
             run_job(job)
         after = None
         with _job_cv:
-            BATCH["current"] = None
+            BATCH["running"].remove(jid)
             BATCH["done"] += 1
             if job and job["state"] == "error":
                 BATCH["errors"] += 1
-            CANCEL.clear()
-            if not _job_queue and BATCH["after"]:
+            if not BATCH["running"]:
+                CANCEL.clear()  # отмена действует, пока не остановятся все текущие загрузки
+            if not _job_queue and not BATCH["running"] and BATCH["after"]:
                 after, BATCH["after"] = BATCH["after"], None
+            _job_cv.notify_all()  # освободился мод — другой поток может взять пропущенную задачу
         if after:  # действие после загрузок, например запуск игры с модпаком
             try:
                 after()
@@ -1392,7 +1458,8 @@ def set_enabled(names, enabled):
         for rec in scan_mods():
             states.setdefault(rec["name"], True)
         for n in names:
-            states[n] = bool(enabled)
+            if n != "base":  # base всегда включён
+                states[n] = bool(enabled)
         write_mod_list(states)
 
 
@@ -1487,7 +1554,7 @@ def apply_pack(name):
     with lock:
         states = read_mod_list()
         for m in scan_mods():
-            states[m["name"]] = m["name"] in want
+            states[m["name"]] = m["name"] in want or m["name"] == "base"
         for n in DLC_MODS:
             states[n] = n in want
         write_mod_list(states)
@@ -1708,7 +1775,8 @@ class Handler(BaseHTTPRequestHandler):
                 with lock:
                     states = read_mod_list()
                     for n, v in (b.get("states") or {}).items():
-                        states[n] = bool(v)
+                        if n != "base":  # base всегда включён
+                            states[n] = bool(v)
                     write_mod_list(states)
                     CFG.pop("active_pack", None)
                 return self._send(200, {"ok": True})
@@ -1927,7 +1995,8 @@ def main():
         threading.Thread(target=_parent_watchdog, args=(_arg("--parent"),), daemon=True).start()
     srv =ThreadingHTTPServer(("127.0.0.1", port), Handler)
     port = srv.server_address[1]
-    threading.Thread(target=job_worker, daemon=True).start()
+    for _ in range(DOWNLOAD_WORKERS):
+        threading.Thread(target=job_worker, daemon=True).start()
     url = f"http://127.0.0.1:{port}/"
     print(f"Factorio Mod Manager: {url}")
 

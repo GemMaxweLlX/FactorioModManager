@@ -382,6 +382,7 @@ input:focus,select:focus,textarea:focus{
 .chk:hover,.chk:checked{background:var(--fx-orange);box-shadow:inset 0 4px 2px -2px #412a07,inset 2px 0 2px 0 #5a3c10,inset -2px 0 2px 0 #5a3c10,inset 0 -2px 2px 0 #d0ae79,inset 0 -2px 4px 0 #c78627,0 0 4px 1px #786b4f}
 .chk:checked::after{left:6px;top:2px;width:2px;height:6px;border:solid #282728;border-width:0 2.5px 2.5px 0}
 .chk:disabled{background:var(--fx-panel)}
+.chk.locked,.chk.locked:checked{background:var(--fx-orange);opacity:1;cursor:default;pointer-events:none}
 
 /* полоса загрузки */
 .pbar{background:#1b1a1b;border:0;box-shadow:inset 0 2px 3px -1px #111,inset 0 -2px 2px -1px #4b4545,0 0 0 1px #000}
@@ -600,6 +601,7 @@ async function loadState(){
   try{
     const st = await get('/api/state');
     S.mods = st.mods; S.by = new Map(st.mods.map(m=>[m.name,m])); S.cfg = st.config; S.running = st.factorio_running; S.dirOk = st.mods_dir_exists;
+    delete S.pending.base;
     for(const n of Object.keys(S.pending)) if(S.by.has(n) && S.by.get(n).enabled === S.pending[n]) delete S.pending[n];
     if(!S.portal.fv) S.portal.fv = (S.cfg.factorio_versions||[])[0] || '';
     renderAll();
@@ -620,7 +622,7 @@ async function checkUpdates(silent){
   }catch(e){ toast('Проверка обновлений: '+e.message, true); }
   S.checking=false; renderAll();
 }
-const isOn = m => (m.name in S.pending) ? S.pending[m.name] : m.enabled;
+const isOn = m => m.name==='base' || ((m.name in S.pending) ? S.pending[m.name] : m.enabled);  // base всегда включён
 const updOf = name => S.updates && S.updates[name];
 const updList = () => S.mods.filter(m => updOf(m.name)?.status==='update');
 
@@ -706,7 +708,7 @@ function renderTable(){
       h = (list.length?`<div class="tr th grid-manage"><div class="c sortable" data-act="man-sort" data-key="on" title="Сортировка по включённым">${arw('on')}<input type="checkbox" class="chk" id="man-all" data-act="man-all" title="Включить / отключить все" ${rest.length&&nOn===rest.length?'checked':''}></div>
         <div class="sortable" data-act="man-sort" data-key="name" title="Сортировка по названию">${arw('name')} Название</div><div class="v">Версия</div></div>`:'') + list.map(m=>{ const on=isOn(m), bad=m.error||m.missing_deps.length;
         return `<div class="tr grid-manage ${on?'':'off'} ${S.sel.manage===m.name?'sel':''}" data-name="${esc(m.name)}">
-          <div class="c"><input type="checkbox" class="chk" data-act="toggle" ${on?'checked':''} ${m.name==='base'?'disabled':''}></div>
+          <div class="c"><input type="checkbox" class="chk${m.name==='base'?' locked':''}" data-act="toggle" ${on?'checked':''} ${m.name==='base'?'disabled title="Базовый мод всегда включён"':''}></div>
           <div class="nm ${bad?'bad':''}" title="${esc(m.name)}">${esc(m.title)}${m.name in S.pending?'<span class="dirty">*</span>':''}</div>
           <div class="v">${esc(m.version)}</div></div>`; }).join('') || `<div class="empty">Ничего не найдено</div>`;
       S.manAllMixed = nOn>0 && nOn<rest.length;
@@ -795,7 +797,7 @@ const THUMB_NONE = `<div class="thumb none"><div><svg viewBox="0 0 24 24"><path 
 // включение мода включает и его обязательные зависимости (рекурсивно), как в игре; возвращает список включённых
 function enableDeps(names){
   const on=[], seen=new Set(), stack=[...names];
-  const isOn=n=>{ const m=S.by.get(n); return n in S.pending ? S.pending[n] : !!(m&&m.enabled); };
+  const isOn=n=>{ if(n==='base') return true; const m=S.by.get(n); return n in S.pending ? S.pending[n] : !!(m&&m.enabled); };
   while(stack.length){
     const n=stack.pop(); if(seen.has(n)) continue; seen.add(n);
     for(const raw of (S.by.get(n)?.dependencies||[])){
@@ -1021,7 +1023,8 @@ async function pollJobs(){
   }
   if(current){
     const label = {downloading:'Скачивается', installing:'Установка', resolving:'Подготовка'}[current.state] || 'В очереди';
-    t.innerHTML = `${label}: <span>${esc(current.name)} (${Math.min(batch.done+1,batch.total)}/${batch.total})</span>`;
+    const more = (S.jobs.running||1) - 1;  // остальные моды, которые качаются одновременно с этим
+    t.innerHTML = `${label}: <span>${esc(current.name)}${more?` и ещё ${more}`:''} (${Math.min(batch.done+1,batch.total)}/${batch.total})</span>`;
     const pct = Math.round((current.progress||0)*100);
     bar.innerHTML = current.state==='downloading' ? `<i style="width:calc(${pct}% - 2px)"></i><b>${pct}%</b>`
                                                   : `<i style="width:calc(100% - 2px)"></i><b>${esc(current.message||'')}</b>`;
@@ -1142,10 +1145,10 @@ const actions = {
   'settings': ()=>openSettings(),
   'quit': ()=>quit(),
   'focus-q': ()=>{ const t=S.tab; S.sOpen[t] = !S.sOpen[t] || !!S.q[t]; renderTools(); $('q')?.focus(); },
-  'toggle': (el,name)=>{ const m=S.by.get(name); const v=el.checked; if(v===m.enabled) delete S.pending[name]; else S.pending[name]=v;
+  'toggle': (el,name)=>{ if(name==='base'){ el.checked=true; return; } const m=S.by.get(name); const v=el.checked; if(v===m.enabled) delete S.pending[name]; else S.pending[name]=v;
     if(v){ const d=enableDeps([name]); if(d.length) toast(`Включены зависимости: ${d.map(n=>S.by.get(n)?.title||n).join(', ')}`); }
     renderTable(); renderTools(); renderBottom(); if(S.sel.manage===name) renderDetails(); },
-  'all-on': ()=>{ const vis=S.mods.filter(m=>match(S.q.manage,m.title,m.name,m.author)); vis.forEach(m=>{ if(m.enabled) delete S.pending[m.name]; else S.pending[m.name]=true; });
+  'all-on': ()=>{ const vis=S.mods.filter(m=>match(S.q.manage,m.title,m.name,m.author)); vis.forEach(m=>{ if(m.name==='base') return; if(m.enabled) delete S.pending[m.name]; else S.pending[m.name]=true; });
     const d=enableDeps(vis.map(m=>m.name)); if(d.length) toast(`Включены зависимости: ${d.length}`); renderAll(); },
   'all-off': ()=>{ S.mods.filter(m=>m.name!=='base' && match(S.q.manage,m.title,m.name,m.author)).forEach(m=>{ if(!m.enabled) delete S.pending[m.name]; else S.pending[m.name]=false; }); renderAll(); },
   'upd-all': (el)=>{ const vis=[...document.querySelectorAll('#table .tr[data-name]')].map(r=>r.dataset.name);
@@ -1250,7 +1253,7 @@ document.addEventListener('click', e=>{
 document.addEventListener('dblclick', e=>{
   const row=e.target.closest('#table .tr, #table .card'); if(!row || e.target.closest('.chk')) return;
   const n=row.dataset.name, t=S.tab;
-  if(t==='manage'){ const m=S.by.get(n); const v=!isOn(m); if(v===m.enabled) delete S.pending[n]; else S.pending[n]=v; renderAll(); }
+  if(t==='manage' && n!=='base'){ const m=S.by.get(n); const v=!isOn(m); if(v===m.enabled) delete S.pending[n]; else S.pending[n]=v; renderAll(); }
   if(t==='browse' && !S.by.has(n)) queueInstall(n);
   if(t==='updates') queueUpdate([n]);
 });
@@ -1376,6 +1379,19 @@ function makeDraggable(el, handle, key){
 makeDraggable(document.querySelector('.win'), document.querySelector('.win > .win-title'), 'fmm.win.pos');
 // окно программы без рамки: показываем свои кнопки окна; двойной щелчок по верхней полосе — развернуть/восстановить
 // окно программы (Qt, без рамки): свои кнопки окна, перетаскивание за верхнюю полосу, двойной щелчок — развернуть
+// окно программы на Tauri: те же кнопки окна, что у окна на Qt, через API окна Tauri
+if(!window.fmmWin && window.__TAURI__?.window){
+  const w = window.__TAURI__.window.getCurrentWindow();
+  window.fmmWin = {
+    minimize:()=>w.minimize(), close:()=>w.close(), toggleMaximize:()=>w.toggleMaximize(), startMove:()=>w.startDragging().catch(e=>console.warn('startDragging', e)),
+    pickFolder:(initial,title,cb)=>post('/api/browse',{initial,title}).then(r=>cb(r.path||''),()=>cb('')),
+  };
+}
+// окно не открылось (нет WebView2) и программа открылась в браузере — подсказать, что поставить
+if(new URLSearchParams(location.search).has('nowebview')) setTimeout(()=>modal('Окно программы не открылось',
+  'Для окна программы нужен Microsoft Edge WebView2 Runtime. Он есть в Windows 10 и 11, но мог быть удалён. '+
+  'Установите его с <a data-act="ext" data-url="https://developer.microsoft.com/microsoft-edge/webview2/">сайта Microsoft</a> (Evergreen Bootstrapper) и перезапустите программу. '+
+  'Пока всё работает и в браузере.', [['Понятно','green',true]]), 500);
 function initWindowControls(){ if(!window.fmmWin) return; $('wctl').hidden=false; document.body.classList.add('framed'); }
 window.addEventListener('fmmready', initWindowControls); initWindowControls();
 $('topbar').addEventListener('mousedown', e=>{ if(e.button===0 && window.fmmWin && !e.target.closest('button')) window.fmmWin.startMove(); });

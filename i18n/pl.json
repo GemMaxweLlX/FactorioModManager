@@ -355,5 +355,14 @@
 "нет Factorio": "nie ma Factorio",
 "Найдена другая:": "Znaleziono inny:",
 "Использовать её?": "Użyć go?",
-"Использовать": "Użyj"
+"Использовать": "Użyj",
+"Базовый мод всегда включён": "Mod podstawowy jest zawsze włączony",
+"и ещё": "i jeszcze",
+"Окно программы не открылось": "Okno programu się nie otworzyło",
+"Для окна программы нужен Microsoft Edge WebView2 Runtime. Он есть в Windows 10 и 11, но мог быть удалён.": "Okno programu wymaga Microsoft Edge WebView2 Runtime. Jest w Windows 10 i 11, ale mogło zostać usunięte.",
+"Установите его с": "Zainstaluj go ze",
+"сайта Microsoft": "strony Microsoft",
+"и перезапустите программу.": "i uruchom program ponownie.",
+"Пока всё работает и в браузере.": "Na razie wszystko działa też w przeglądarce.",
+"Понятно": "Rozumiem"
 }
