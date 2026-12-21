@@ -68,6 +68,42 @@ fn gets(jid: &str, k: &str) -> String {
     get(jid, k).as_str().unwrap_or("").to_string()
 }
 
+/// Установка задачи: (папка модов, папка игры, версии Factorio).
+struct Ctx {
+    mods_dir: PathBuf,
+    game_dir: String,
+    fv: Vec<String>,
+}
+
+fn ctx(jid: &str) -> Ctx {
+    let dir = gets(jid, "mods_dir");
+    Ctx {
+        mods_dir: if dir.is_empty() { mods_dir() } else { PathBuf::from(dir) },
+        game_dir: gets(jid, "game_dir"),
+        fv: get(jid, "fv").as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_else(factorio_versions),
+    }
+}
+
+/// Поля установки задачи — для зависимостей, которые она ставит в очередь.
+fn ctx_fields(jid: &str) -> Vec<(&'static str, Value)> {
+    ["install", "mods_dir", "game_dir", "fv"].into_iter().map(|k| (k, get(jid, k))).collect()
+}
+
+/// Тот же zip (имя и SHA1) уже лежит в папке модов другой установки — его можно скопировать вместо скачивания.
+fn local_copy(file_name: &str, sha1: &str, except: &Path) -> Option<PathBuf> {
+    if sha1.is_empty() {
+        return None;
+    }
+    crate::installs::all().iter().map(|i| PathBuf::from(s(i, "mods_dir"))).filter(|d| norm_key(&d.to_string_lossy()) != norm_key(&except.to_string_lossy())).find_map(|d| {
+        let p = d.join(file_name);
+        let mut f = fs::File::open(&p).ok()?;
+        let mut h = Sha1::new();
+        std::io::copy(&mut f, &mut h).ok()?;
+        let digest: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        digest.eq_ignore_ascii_case(sha1).then_some(p)
+    })
+}
+
 /// Новая задача. extra — поля, которые нужно задать до того, как её возьмёт поток (dest, no_deps, message).
 pub fn new_job(kind: &str, name: &str, version: Option<&str>, auto: bool, extra: &[(&str, Value)]) -> String {
     let jid = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
@@ -78,6 +114,13 @@ pub fn new_job(kind: &str, name: &str, version: Option<&str>, auto: bool, extra:
         ("auto", json!(auto)), ("created", json!(now())),
     ] {
         job.insert(k.into(), v);
+    }
+    // установка, для которой поставлена задача: после переключения версии мод не уедет в чужую папку модов
+    {
+        let c = crate::config::cfg();
+        for (k, from) in [("install", "active_install"), ("mods_dir", "mods_dir"), ("game_dir", "game_dir"), ("fv", "factorio_versions")] {
+            job.insert(k.into(), c.get(from).cloned().unwrap_or(Value::Null));
+        }
     }
     for (k, v) in extra {
         job.insert(k.to_string(), v.clone());
@@ -205,32 +248,36 @@ fn get_releases(name: &str) -> Res<Vec<Value>> {
     portal::cached_releases(name).ok_or_else(|| Error::Msg(format!("Мод «{name}» не найден на портале")))
 }
 
-fn pick_release(name: &str, version: Option<&str>) -> Res<Value> {
+fn pick_release(name: &str, version: Option<&str>, fv: &[String]) -> Res<Value> {
     let rels = get_releases(name)?;
     if let Some(v) = version.filter(|v| !v.is_empty()) {
         if let Some(r) = rels.iter().find(|r| s(r, "version") == v) {
             return Ok(r.clone());
         }
     }
-    portal::compatible_releases(&rels)
+    portal::compatible_releases_for(&rels, fv)
         .into_iter()
         .next()
-        .ok_or_else(|| Error::Msg(format!("У «{name}» нет версии для Factorio {}", factorio_versions().join(", "))))
+        .ok_or_else(|| Error::Msg(format!("У «{name}» нет версии для Factorio {}", fv.join(", "))))
 }
 
 /// После скачивания: поставить в очередь недостающие/устаревшие обязательные зависимости.
-fn queue_missing_deps(deps: &[String], parent: &str) {
+fn queue_missing_deps(deps: &[String], parent: &str, jid: &str) {
     {
         let _g = DEPS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let installed = mods::installed_versions();
+        let c = ctx(jid);
+        let installed = mods::installed_versions_at(&c.mods_dir, &c.game_dir);
+        let here = norm_key(&c.mods_dir.to_string_lossy());
+        // уже в очереди — для этой же установки (у другой установки своя папка модов)
         let queued: HashSet<String> = {
             let st = state();
             st.jobs
                 .values()
-                .filter(|j| !is_finished(j))
+                .filter(|j| !is_finished(j) && norm_key(j.get("mods_dir").and_then(Value::as_str).unwrap_or("")) == here)
                 .filter_map(|j| j.get("name").and_then(Value::as_str).map(str::to_string))
                 .collect()
         };
+        let inherit = ctx_fields(jid);
         for p in deps.iter().filter_map(|d| parse_dep(d)) {
             if is_builtin(&p.name) || queued.contains(&p.name) {
                 continue;
@@ -241,10 +288,14 @@ fn queue_missing_deps(deps: &[String], parent: &str) {
             }
             match installed.get(&p.name) {
                 None => {
-                    new_job("install", &p.name, None, true, &[("message", json!(format!("Зависимость для {parent}")))]);
+                    let mut extra = inherit.clone();
+                    extra.push(("message", json!(format!("Зависимость для {parent}"))));
+                    new_job("install", &p.name, None, true, &extra);
                 }
                 Some(have) if !version_ok(have, p.op.as_deref(), p.version.as_deref()) => {
-                    new_job("update", &p.name, None, true, &[("message", json!(format!("Нужна новее для {parent}")))]);
+                    let mut extra = inherit.clone();
+                    extra.push(("message", json!(format!("Нужна новее для {parent}"))));
+                    new_job("update", &p.name, None, true, &extra);
                 }
                 _ => {}
             }
@@ -288,7 +339,7 @@ fn need_token() -> Result<(String, String), Fail> {
 fn download_release(jid: &str, name: &str, rel: &Value, dest_dir: Option<&Path>) -> Result<&'static str, Fail> {
     let (user, token) = need_token()?;
     let install = dest_dir.is_none();
-    let dir: PathBuf = dest_dir.map(Path::to_path_buf).unwrap_or_else(mods_dir);
+    let dir: PathBuf = dest_dir.map(Path::to_path_buf).unwrap_or_else(|| ctx(jid).mods_dir);
     fs::create_dir_all(&dir)?;
     let file_name = sv(rel, "file_name");
     if file_name.is_empty() || file_name.contains(['/', '\\']) {
@@ -302,7 +353,12 @@ fn download_release(jid: &str, name: &str, rel: &Value, dest_dir: Option<&Path>)
     let part = dir.join(format!("{file_name}.part"));
     let url = format!("{PORTAL}{}?username={}&token={}", s(rel, "download_url"), enc(&user), enc(&token));
     set(jid, &[("state", json!("downloading")), ("message", json!(format!("Скачивание {file_name}"))), ("version", rel["version"].clone())]);
-    let res = (|| -> Result<String, Fail> {
+    let local = local_copy(&file_name, s(rel, "sha1"), &dir);
+    let res = if let Some(src) = &local {
+        // тот же файл уже есть у другой установки — копируем, а не качаем снова
+        set(jid, &[("message", json!(format!("Копирование {file_name} из другой установки")))]);
+        fs::copy(src, &part).map(|_| s(rel, "sha1").to_string()).map_err(Fail::from)
+    } else { (|| -> Result<String, Fail> {
         let r = match AGENT.get(&url).timeout(Duration::from_secs(600)).call() {
             Ok(r) => r,
             Err(ureq::Error::Status(401 | 403, _)) => {
@@ -343,7 +399,7 @@ fn download_release(jid: &str, name: &str, rel: &Value, dest_dir: Option<&Path>)
         }
         f.flush()?;
         Ok(sha.finalize().iter().map(|b| format!("{b:02x}")).collect())
-    })();
+    })() };
     let digest = match res {
         Ok(d) => d,
         Err(e) => {
@@ -376,10 +432,10 @@ fn download_release(jid: &str, name: &str, rel: &Value, dest_dir: Option<&Path>)
     }
     fs::rename(&part, &target)?;
     let _g = file_lock();
-    let mut states = mods::read_mod_list();
+    let mut states = mods::read_mod_list_at(&dir);
     if !states.contains_key(name) {
         states.insert(name.to_string(), true);
-        mods::write_mod_list(&states);
+        mods::write_mod_list_at(&dir, &states);
     }
     Ok("installed")
 }
@@ -388,14 +444,15 @@ fn download_release(jid: &str, name: &str, rel: &Value, dest_dir: Option<&Path>)
 fn copy_installed(jid: &str) -> Result<bool, Fail> {
     let name = gets(jid, "name");
     let want = gets(jid, "version");
-    let Some(rec) = mods::scan_mods().into_iter().find(|m| s(m, "name") == name && s(m, "kind") == "zip") else {
+    let c = ctx(jid);
+    let Some(rec) = mods::scan_mods_at(&c.mods_dir, &c.game_dir).into_iter().find(|m| s(m, "name") == name && s(m, "kind") == "zip") else {
         return Ok(false);
     };
     if !want.is_empty() && want != s(&rec, "version") {
         return Ok(false);
     }
     let file = sv(&rec, "file");
-    let src = mods_dir().join(&file);
+    let src = c.mods_dir.join(&file);
     let dest = PathBuf::from(gets(jid, "dest"));
     fs::create_dir_all(&dest)?;
     let target = dest.join(&file);
@@ -447,8 +504,9 @@ fn run_job(jid: &str) {
             "install" | "update" => {
                 set(jid, &[("state", json!("resolving")), ("message", json!("Поиск версии на портале"))]);
                 let ver = if kind == "install" { Some(gets(jid, "version")) } else { None };
-                let rel = pick_release(&name, ver.as_deref())?;
-                let cur = mods::scan_mods().into_iter().find(|m| s(m, "name") == name);
+                let c = ctx(jid);
+                let rel = pick_release(&name, ver.as_deref(), &c.fv)?;
+                let cur = mods::scan_mods_at(&c.mods_dir, &c.game_dir).into_iter().find(|m| s(m, "name") == name);
                 if let Some(c) = &cur {
                     if kind == "update" && !vcmp(s(&rel, "version"), s(c, "version")).is_gt() {
                         set(jid, &[("state", json!("skipped")), ("message", json!("Уже последняя версия")), ("progress", json!(1.0))]);
@@ -463,14 +521,14 @@ fn run_job(jid: &str) {
                 // зависимости читаем из скачанного файла — без лишних запросов к порталу
                 // (если пользователь сам выбрал зависимости в окне установки — ничего не добавляем)
                 if !truthy(Some(&get(jid, "no_deps"))) {
-                    queue_missing_deps(&mods::deps_from_file(s(&rel, "file_name")), &name);
+                    queue_missing_deps(&mods::deps_from_file(&c.mods_dir, s(&rel, "file_name")), &name, jid);
                 }
             }
             "download" => {
                 // скачать zip в выбранную папку, не устанавливая в игру
                 set(jid, &[("state", json!("resolving")), ("message", json!("Поиск версии на портале"))]);
                 let ver = gets(jid, "version");
-                let rel = pick_release(&name, Some(&ver))?;
+                let rel = pick_release(&name, Some(&ver), &ctx(jid).fv)?;
                 let dest = PathBuf::from(gets(jid, "dest"));
                 let r = download_release(jid, &name, &rel, Some(&dest))?;
                 let pre = if r == "exists" { "Уже есть в папке: " } else { "Сохранено: " };

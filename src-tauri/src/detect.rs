@@ -224,7 +224,8 @@ fn candidates() -> Vec<(&'static str, String)> {
     out
 }
 
-fn base_version(dir: &str) -> Option<String> {
+/// Полная версия игры ("2.0.76") из data/base/info.json.
+pub fn base_version(dir: &str) -> Option<String> {
     let info = read_json(Path::new(dir).join("data").join("base").join("info.json"))?;
     let v = info.get("version")?.as_str()?.to_string();
     if v.is_empty() {
@@ -232,6 +233,11 @@ fn base_version(dir: &str) -> Option<String> {
     } else {
         Some(v)
     }
+}
+
+/// Все найденные установки игры: (откуда, папка, версия) — в том же порядке, что и при поиске одной.
+pub fn all_game_dirs() -> Vec<(&'static str, String, String)> {
+    candidates().into_iter().filter_map(|(src, d)| base_version(&d).map(|v| (src, d, v))).collect()
 }
 
 pub fn game_dir_ok(d: &str) -> bool {

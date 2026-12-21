@@ -44,6 +44,10 @@ body{
   display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none;
 }
 .ver-label{font-size:13px;color:#fff;text-shadow:1px 1px 0 #000;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ver-label[data-act]{cursor:pointer}.ver-label[data-act]:hover{color:var(--fx-orange)}
+.inst-row{display:flex;gap:10px;align-items:flex-start;padding:8px;margin:0 0 6px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 1px #000}
+.inst-row.on{box-shadow:inset 0 0 0 1px var(--fx-orange)}
+.inst-row .badge{display:inline-block;padding:0 5px;font-size:11px;font-weight:700;line-height:15px;background:#000;color:var(--fx-orange);border-radius:2px}
 /* верхняя полоса окна без рамки: за неё окно таскается по экрану, справа — кнопки окна */
 #topbar{position:fixed;left:0;right:0;top:0;height:26px;z-index:40;display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;user-select:none}
 #topbar .tb-sp{flex:1;align-self:stretch}
@@ -433,7 +437,7 @@ body.bg-image,body.bg-live{background:#1a1919}
 <body>
 <div id="bg" aria-hidden="true"><div class="bg-img"></div><div class="bg-smoke s1"></div><div class="bg-smoke s2"></div><div class="bg-shade"></div></div>
 <div id="topbar">
-  <span class="ver-label" id="ver-label">Factorio Mod Manager</span>
+  <span class="ver-label" id="ver-label" data-act="installs" title="Установки Factorio — переключить версию">Factorio Mod Manager</span>
   <span class="tb-sp"></span>
   <div id="wctl" hidden>
     <button class="icon-btn" data-act="win-min" title="Свернуть"><svg viewBox="0 0 16 16"><path d="M3 11h10v2H3z" fill="#222"/></svg></button>
@@ -645,8 +649,8 @@ function renderAll(){
   const n = updList().length;
   if(!S.checking) $('b-upd').textContent = S.updates ? n : '…';
   renderTools(); renderTable(); renderDetails(); renderBottom();
-  const fv = (S.cfg.factorio_versions||[]).join(', ');
-  $('ver-label').textContent = `Factorio ${fv} · ${S.cfg.mods_dir||''} · модов: ${S.mods.length}`;
+  const fv = (S.cfg.factorio_versions||[]).join(', '), inst = activeInstall();
+  $('ver-label').textContent = `Factorio ${inst?.version||fv}${inst?` (${inst.title})`:''} ▾ · ${S.cfg.mods_dir||''} · модов: ${S.mods.length}`;
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setTab(t.dataset.tab));
 function setTab(t){
@@ -1143,6 +1147,12 @@ async function depsDialog(name, version, mode){
 const actions = {
   'open-mods': ()=>post('/api/open',{what:'mods'}),
   'settings': ()=>openSettings(),
+  'installs': ()=>openInstalls(),
+  'inst-switch': (el)=>switchInstall(el.dataset.id),
+  'inst-rename': (el)=>{ const r=el.closest('.inst-row'); r.querySelector('.inst-ttl').hidden=true; const f=r.querySelector('.inst-edit'); f.hidden=false; f.querySelector('input').focus(); },
+  'inst-rename-ok': async (el)=>{ const v=el.closest('.inst-edit').querySelector('input').value; await post('/api/installs/rename',{id:el.dataset.id, title:v}); await loadState(); renderInstalls(); },
+  'inst-remove': async (el)=>{ const r=await post('/api/installs/remove',{id:el.dataset.id}); toast('Установка убрана из списка (файлы не тронуты)'); if(r.config.active_install!==S.cfg.active_install) await afterSwitch(r.config); else await loadState(); renderInstalls(); },
+  'inst-add': async ()=>{ const d=await browseFolder(''); if(!d) return; const r=await post('/api/installs/add',{game_dir:d}); toast('Установка добавлена'); await loadState(); renderInstalls(); },
   'quit': ()=>quit(),
   'focus-q': ()=>{ const t=S.tab; S.sOpen[t] = !S.sOpen[t] || !!S.q[t]; renderTools(); $('q')?.focus(); },
   'toggle': (el,name)=>{ if(name==='base'){ el.checked=true; return; } const m=S.by.get(name); const v=el.checked; if(v===m.enabled) delete S.pending[name]; else S.pending[name]=v;
@@ -1317,6 +1327,56 @@ async function openSettings(){
     await loadState(); if(dirChanged){ S.updates=null; S.portal.loaded=false; checkUpdates(true); } }catch(e){ toast(e.message,true); }
 }
 
+// ---------------------------------------------------------------- установки Factorio (несколько версий на одном компьютере)
+const activeInstall = () => (S.cfg.installs||[]).find(i=>i.id===S.cfg.active_install);
+function installRow(i, active){
+  const warn = [!i.game_found?'папка игры не найдена':'', !i.mods_dir_exists?'папки модов нет':'',
+    i.shared_mods?'папка модов общая с другой установкой — моды разных версий будут мешать друг другу':''].filter(Boolean);
+  return `<div class="inst-row ${active?'on':''}">
+    <div style="flex:1;min-width:0">
+      <div class="inst-ttl"><b class="${active?'okc':''}">${esc(i.title)}</b> <span class="badge">Factorio ${esc(i.version||'?')}</span>${active?' <span class="dim">· активна</span>':''}</div>
+      <div class="inst-edit" hidden><input type="text" value="${esc(i.title)}" style="width:60%"> <button class="btn green" data-act="inst-rename-ok" data-id="${esc(i.id)}">OK</button></div>
+      <div class="dim notr" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(i.game_dir)}">Игра: ${esc(i.game_dir||'—')}</div>
+      <div class="dim notr" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(i.mods_dir)}">Моды: ${esc(i.mods_dir)}</div>
+      ${warn.map(w=>`<div class="bad" style="font-size:12px">⚠ ${esc(w)}</div>`).join('')}
+    </div>
+    <div style="display:flex;gap:4px;align-items:flex-start">
+      ${active?'':`<button class="btn green" data-act="inst-switch" data-id="${esc(i.id)}">Выбрать</button>`}
+      <button class="btn" data-act="inst-rename" data-id="${esc(i.id)}">Переименовать</button>
+      <button class="btn red" data-act="inst-remove" data-id="${esc(i.id)}" title="Убрать из списка — файлы игры и модов не удаляются">Убрать</button>
+    </div></div>`;
+}
+async function renderInstalls(){
+  if(!$('inst-body')) return;
+  // отметки «папки нет», «общая папка модов» считает сервер — берём свежий список
+  let list = S.cfg.installs||[]; try{ list = (await get('/api/installs')).installs; }catch{}
+  const b=$('inst-body'); if(!b) return;
+  b.innerHTML = list.map(i=>installRow(i, i.id===S.cfg.active_install)).join('') +
+    `<div class="hint" style="margin:8px 0 0;padding:0">У каждой версии игры должна быть своя папка модов. Версии с factorio.com можно сделать портативными:
+     в <code>config-path.cfg</code> рядом с игрой — <code>use-system-read-write-data-directories=false</code>, тогда моды лежат внутри папки игры.</div>`;
+}
+async function openInstalls(){
+  const p = modal('Установки Factorio', '<div id="inst-body"></div>', [['Закрыть','',null],['Добавить установку…','',()=>{ actions['inst-add'](); }]]);
+  renderInstalls();
+  await p;
+}
+async function switchInstall(id){
+  // окно в интерфейсе одно: перед вопросом закрываем список установок
+  if(S.jobs.active || Object.keys(S.pending).length) modal.cancel?.();
+  if(S.jobs.active && !await confirmBox('Переключить версию', 'Загрузки ещё идут. Они продолжатся и попадут в папку модов той установки, для которой были поставлены.', 'Переключить')) return;
+  if(Object.keys(S.pending).length && !await confirmBox('Переключить версию', 'Есть неподтверждённые изменения — они будут потеряны.', 'Переключить', true)) return;
+  const r = await post('/api/installs/switch', {id});
+  await afterSwitch(r.config);
+  const i=activeInstall(); toast(`Factorio ${i?.version||''} (${i?.title||''})`);
+  renderInstalls();
+}
+async function afterSwitch(cfg){
+  S.cfg=cfg; S.pending={}; S.updates=null; S.sel={manage:null, browse:null, updates:null, packs:null};
+  S.portal.fv=(cfg.factorio_versions||[])[0]||''; S.portal.loaded=false; S.portal.page=1;  // фильтр портала — по версии этой установки
+  await loadState(); loadPacks(); if(S.mods.length) checkUpdates(true);
+  if(S.tab==='browse') searchPortal();
+}
+
 async function quit(){
   const msgs=[]; if(Object.keys(S.pending).length) msgs.push('Есть неподтверждённые изменения — они будут потеряны.');
   if(S.jobs.active) msgs.push('Загрузки ещё идут и будут прерваны.');
@@ -1394,8 +1454,8 @@ if(new URLSearchParams(location.search).has('nowebview')) setTimeout(()=>modal('
   'Пока всё работает и в браузере.', [['Понятно','green',true]]), 500);
 function initWindowControls(){ if(!window.fmmWin) return; $('wctl').hidden=false; document.body.classList.add('framed'); }
 window.addEventListener('fmmready', initWindowControls); initWindowControls();
-$('topbar').addEventListener('mousedown', e=>{ if(e.button===0 && window.fmmWin && !e.target.closest('button')) window.fmmWin.startMove(); });
-$('topbar').addEventListener('dblclick', e=>{ if(window.fmmWin && !e.target.closest('button')) window.fmmWin.toggleMaximize(); });
+$('topbar').addEventListener('mousedown', e=>{ if(e.button===0 && window.fmmWin && !e.target.closest('button,[data-act]')) window.fmmWin.startMove(); });
+$('topbar').addEventListener('dblclick', e=>{ if(window.fmmWin && !e.target.closest('button,[data-act]')) window.fmmWin.toggleMaximize(); });
 
 makeDraggable(document.querySelector('#mbg .modal'), document.querySelector('#mbg .modal .win-title'));
 

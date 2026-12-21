@@ -2,7 +2,7 @@
 use crate::config::{self, cfg, cfg_mut, cfg_str, default_data_dir, mods_dir, public_config, save_config, FACTORIO_LOCALE, PORTAL};
 use crate::portal::{self, Error};
 use crate::util::*;
-use crate::{detect, jobs, mods, packs};
+use crate::{detect, installs, jobs, mods, packs};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -190,6 +190,7 @@ fn get(p: &str, qs: &HashMap<String, String>) -> Result<Resp, Error> {
             "mods_dir_exists": mods_dir().is_dir(), "factorio_running": detect::factorio_running(),
         })),
         "/api/jobs" => ok(jobs::snapshot()),
+        "/api/installs" => ok(installs::list()),
         "/api/packs" => ok(json!({
             "packs": packs::load_packs().iter().map(packs::pack_status).collect::<Vec<_>>(),
             "active": cfg().get("active_pack").cloned().unwrap_or(Value::Null),
@@ -244,6 +245,22 @@ fn strs(v: &Value, k: &str) -> Vec<String> {
 fn post(p: &str, b: &Value) -> Result<Resp, Error> {
     match p {
         "/api/check_updates" => ok(portal::check_updates()?),
+        "/api/installs/switch" => {
+            installs::switch(s(b, "id"))?;
+            ok(json!({"config": public_config(), "installs": installs::list()}))
+        }
+        "/api/installs/add" => {
+            let id = installs::add(s(b, "game_dir"), b.get("title").and_then(Value::as_str))?;
+            ok(json!({"id": id, "installs": installs::list()}))
+        }
+        "/api/installs/rename" => {
+            installs::rename(s(b, "id"), s(b, "title"))?;
+            ok(installs::list())
+        }
+        "/api/installs/remove" => {
+            installs::remove(s(b, "id"))?;
+            ok(json!({"config": public_config(), "installs": installs::list()}))
+        }
         "/api/update" => {
             for n in strs(b, "names") {
                 jobs::new_job("update", &n, None, false, &[]);
@@ -424,6 +441,7 @@ fn settings(b: &Value) {
             let v: Vec<String> = a.iter().filter_map(|x| x.as_str()).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
             c.insert("factorio_versions".into(), json!(v));
         }
+        crate::installs::sync_active_from_root(&mut c);
         config::load_credentials(&mut c);
     }
     if lang_changed.is_some() {

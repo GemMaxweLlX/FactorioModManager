@@ -148,7 +148,12 @@ fn rel_fv(r: &Value) -> &str {
 
 /// Релизы для выбранных версий Factorio, новые первыми.
 pub fn compatible_releases(releases: &[Value]) -> Vec<Value> {
-    let accepted: HashSet<String> = factorio_versions().into_iter().collect();
+    compatible_releases_for(releases, &factorio_versions())
+}
+
+/// То же для заданных версий (у задачи в очереди — версии её установки).
+pub fn compatible_releases_for(releases: &[Value], fv: &[String]) -> Vec<Value> {
+    let accepted: HashSet<String> = fv.iter().cloned().collect();
     let mut rels: Vec<Value> =
         releases.iter().filter(|r| accepted.is_empty() || accepted.contains(rel_fv(r))).cloned().collect();
     rels.sort_by(|a, b| vcmp(s(b, "version"), s(a, "version")));

@@ -156,6 +156,7 @@ fn load_config() -> Obj {
     if !matches!(cfg.get("background").and_then(Value::as_str), Some("off" | "image" | "live")) {
         cfg.insert("background".into(), json!("image")); // симуляция убрана
     }
+    crate::installs::init(&mut cfg); // список установок игры; корневые пути — из активной
     load_credentials(&mut cfg); // логин/токен из player-data.json самой игры, если не заданы вручную
     cfg
 }

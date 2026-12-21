@@ -8,6 +8,7 @@
 
 mod config;
 mod detect;
+mod installs;
 mod jobs;
 mod mods;
 mod packs;

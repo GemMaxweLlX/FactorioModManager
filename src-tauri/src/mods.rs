@@ -274,12 +274,12 @@ fn broken(entry: &str, err: &str) -> Obj {
 
 // ---------------------------------------------------------------- mod-list.json
 
-pub fn mod_list_path() -> PathBuf {
-    mods_dir().join("mod-list.json")
+pub fn read_mod_list() -> BTreeMap<String, bool> {
+    read_mod_list_at(&mods_dir())
 }
 
-pub fn read_mod_list() -> BTreeMap<String, bool> {
-    let data = read_json(mod_list_path()).unwrap_or(json!({"mods": []}));
+pub fn read_mod_list_at(dir: &Path) -> BTreeMap<String, bool> {
+    let data = read_json(dir.join("mod-list.json")).unwrap_or(json!({"mods": []}));
     arr(&data, "mods")
         .iter()
         .filter_map(|m| {
@@ -289,9 +289,13 @@ pub fn read_mod_list() -> BTreeMap<String, bool> {
         .collect()
 }
 
-/// base всегда первым и всегда включён.
 pub fn write_mod_list(states: &BTreeMap<String, bool>) {
-    let path = mod_list_path();
+    write_mod_list_at(&mods_dir(), states)
+}
+
+/// base всегда первым и всегда включён.
+pub fn write_mod_list_at(dir: &Path, states: &BTreeMap<String, bool>) {
+    let path = dir.join("mod-list.json");
     let bak = path.with_extension("json.fmm-backup");
     if path.is_file() && !bak.is_file() {
         let _ = fs::copy(&path, &bak); // однократная резервная копия исходного mod-list.json
@@ -333,12 +337,16 @@ fn deps_of(o: &Obj, default: Value) -> Value {
 }
 
 pub fn scan_mods() -> Vec<Value> {
-    let d = mods_dir();
+    scan_mods_at(&mods_dir(), &config::game_dir())
+}
+
+/// Моды в папке `d`; встроенные — из папки игры `gd` (пустая — без встроенных).
+pub fn scan_mods_at(d: &Path, gd: &str) -> Vec<Value> {
     let mut found: BTreeMap<String, Value> = BTreeMap::new();
     if !d.is_dir() {
         return vec![];
     }
-    if let Ok(rd) = fs::read_dir(&d) {
+    if let Ok(rd) = fs::read_dir(d) {
         for e in rd.flatten() {
             let entry = e.file_name().to_string_lossy().into_owned();
             if entry.ends_with(".part") || entry == "mod-list.json" || entry == "mod-settings.dat" {
@@ -385,11 +393,10 @@ pub fn scan_mods() -> Vec<Value> {
             }
         }
     }
-    let gd = config::game_dir();
     if !gd.is_empty() {
-        let core = Path::new(&gd).join("data").join("core");
-        for (i, bn) in builtin_names(&gd).iter().enumerate() {
-            let bdir = Path::new(&gd).join("data").join(bn);
+        let core = Path::new(gd).join("data").join("core");
+        for (i, bn) in builtin_names(gd).iter().enumerate() {
+            let bdir = Path::new(gd).join("data").join(bn);
             let Some(Value::Object(mut info)) = read_json(bdir.join("info.json")) else { continue };
             let (mut t, mut fb) = locale_texts(&core);
             let (t2, fb2) = locale_texts(&bdir);
@@ -411,7 +418,7 @@ pub fn scan_mods() -> Vec<Value> {
             }));
         }
     }
-    let states = read_mod_list();
+    let states = read_mod_list_at(d);
     let names: HashSet<String> = found.keys().cloned().collect();
     for rec in found.values_mut() {
         let name = sv(rec, "name");
@@ -436,7 +443,11 @@ pub fn scan_mods() -> Vec<Value> {
 }
 
 pub fn installed_versions() -> HashMap<String, String> {
-    scan_mods().iter().map(|m| (sv(m, "name"), sv(m, "version"))).collect()
+    installed_versions_at(&mods_dir(), &config::game_dir())
+}
+
+pub fn installed_versions_at(d: &Path, gd: &str) -> HashMap<String, String> {
+    scan_mods_at(d, gd).iter().map(|m| (sv(m, "name"), sv(m, "version"))).collect()
 }
 
 fn mod_file(name: &str) -> Option<(Value, PathBuf)> {
@@ -483,8 +494,8 @@ pub fn local_changelog(name: &str) -> String {
 }
 
 /// Зависимости из скачанного zip — без лишних запросов к порталу.
-pub fn deps_from_file(file_name: &str) -> Vec<String> {
-    info_from_zip(&mods_dir().join(file_name))
+pub fn deps_from_file(dir: &Path, file_name: &str) -> Vec<String> {
+    info_from_zip(&dir.join(file_name))
         .ok()
         .flatten()
         .and_then(|i| i.get("dependencies").and_then(Value::as_array).cloned())
