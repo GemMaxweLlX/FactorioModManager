@@ -15,8 +15,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["../build_assets/fmm.ico"],
+    "targets": ["nsis", "deb", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "../build_assets/fmm.ico"],
     "category": "Game",
     "shortDescription": "Менеджер модов Factorio",
     "license": "GPL-3.0-or-later",
@@ -27,6 +27,10 @@
         "installerHooks": "./windows/hooks.nsh",
         "languages": ["Russian", "English", "Ukrainian", "German", "Polish", "Spanish"]
       }
+    },
+    "linux": {
+      "deb": { "section": "games" },
+      "appimage": { "bundleMediaFramework": false }
     }
   }
 }
