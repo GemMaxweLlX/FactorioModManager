@@ -1410,7 +1410,38 @@ document.addEventListener('mousedown', e=>{ if(e.target.closest('select')) playS
 
 
 // ---------------------------------------------------------------- start
-loadState().then(()=>{ pollJobs(); loadPacks(); if(S.mods.length) checkUpdates(true); });
+// ---------------------------------------------------------------- первый запуск: игра не найдена
+async function gameNotFoundDialog(initial=''){
+  const log = S.cfg.detect_log||[];
+  const SRC = {process:'запущенная игра', steam:'Steam', registry:'реестр', fallback:'стандартные папки'};
+  const html = `
+    <div style="margin-bottom:8px">Папка Factorio не найдена автоматически. Укажите её — там лежит <code>bin\\x64\\factorio.exe</code>.</div>
+    <div class="field"><label>Папка игры</label><input type="text" id="gnf-dir" value="${esc(initial)}"><button class="btn" id="gnf-b">Обзор</button><button class="btn" id="gnf-detect">Найти</button></div>
+    <div class="hint">${S.dirOk?'Моды из папки <code>'+esc(S.cfg.mods_dir)+'</code> работают и без этого. ':''}Папка игры нужна для кнопки «Запустить», встроенных модов, картинок и звуков из игры.</div>
+    ${log.length?`<details style="margin-top:8px"><summary class="dim">Где искали (${log.length})</summary>
+      <div class="dim notr" style="font-size:12px;max-height:160px;overflow:auto;margin-top:4px">${log.map(l=>`<div>${esc(T(SRC[l.source]||l.source))}: <code>${esc(l.path)}</code></div>`).join('')}</div></details>`:''}`;
+  const p = modal('Игра не найдена', html, [['Позже','',null],['Сохранить','green',()=>$('gnf-dir').value.trim()||undefined]]);
+  $('gnf-b').onclick=async()=>{ const d=await browseFolder($('gnf-dir').value); if(d) $('gnf-dir').value=d; };
+  $('gnf-detect').onclick=async()=>{ const r=await post('/api/detect',{}); if(r.game_dir){ $('gnf-dir').value=r.game_dir; toast(`Найдено: Factorio ${r.version}`); } else toast('Игра не найдена — укажите путь вручную',true); };
+  const dir = await p;
+  if(!dir){ try{ localStorage.setItem('fmm.noGameAsked','1'); }catch{} return; }
+  const r = await post('/api/detect',{game_dir:dir});
+  if(r.game_dir!==dir){  // в указанной папке игры нет; сервер мог найти другую
+    const msg = `В папке <code>${esc(dir)}</code> нет Factorio (<code>data\\base\\info.json</code>).`;
+    if(!r.game_dir){ toast('Игра не найдена — укажите путь вручную',true); return gameNotFoundDialog(dir); }
+    if(!await confirmBox('Игра не найдена', `${msg}<br>Найдена другая: <code>${esc(r.game_dir)}</code>. Использовать её?`, 'Использовать')) return gameNotFoundDialog(dir);
+  }
+  const v = {game_dir:r.game_dir};
+  if(!S.dirOk && r.mods_dir){ v.mods_dir=r.mods_dir; v.data_dir=r.data_dir; }
+  if(r.version && !(S.cfg.factorio_versions||[]).length) v.factorio_versions=[r.version];
+  try{ S.cfg = await post('/api/settings', v); toast(`Найдено: Factorio ${r.version}, моды в ${S.cfg.mods_dir}`); await loadState(); }catch(e){ toast(e.message,true); }
+}
+
+loadState().then(async()=>{
+  let asked=false; try{ asked=!!localStorage.getItem('fmm.noGameAsked'); }catch{}
+  if(S.cfg && !S.cfg.game_found && !asked) await gameNotFoundDialog(S.cfg.game_dir||'');
+  pollJobs(); loadPacks(); if(S.mods.length) checkUpdates(true);
+});
 setInterval(()=>{ if(!modal.cancel && S.editPack===null) loadState(); }, 20000);
 </script>
 </body>

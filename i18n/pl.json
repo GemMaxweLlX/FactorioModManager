@@ -340,5 +340,20 @@
 "✔ готово": "✔ gotowe",
 "✔ установлен": "✔ zainstalowany",
 "✦ Мод Space Age": "✦ Mod Space Age",
-"Нет изображения": "Brak obrazu"
+"Нет изображения": "Brak obrazu",
+"Игра не найдена": "Nie znaleziono gry",
+"Папка Factorio не найдена автоматически. Укажите её — там лежит": "Nie znaleziono automatycznie folderu Factorio. Wskaż go — znajduje się w nim",
+"Моды из папки": "Mody z folderu",
+"работают и без этого.": "działają i bez tego.",
+"Папка игры нужна для кнопки «Запустить», встроенных модов, картинок и звуков из игры.": "Folder gry jest potrzebny do przycisku „Uruchom”, wbudowanych modów oraz obrazów i dźwięków z gry.",
+"Где искали": "Gdzie szukano",
+"запущенная игра": "uruchomiona gra",
+"реестр": "rejestr",
+"стандартные папки": "standardowe foldery",
+"Позже": "Później",
+"В папке": "W folderze",
+"нет Factorio": "nie ma Factorio",
+"Найдена другая:": "Znaleziono inny:",
+"Использовать её?": "Użyć go?",
+"Использовать": "Użyj"
 }

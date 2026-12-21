@@ -144,27 +144,168 @@ def version_ok(ver, op, req):
 
 
 # ---------------------------------------------------------------- config
+def _reg_value(hive, key, name):
+    """Значение из реестра Windows или None."""
+    try:
+        import winreg
+        with winreg.OpenKey(hive, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except (OSError, ImportError):
+        return None
+
+
+def steam_roots():
+    """Папки, где может стоять сам Steam: из реестра, затем стандартные."""
+    roots = []
+    if os.name == "nt":
+        import winreg
+        for hive, key, val in (
+            (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+        ):
+            v = _reg_value(hive, key, val)
+            if v:
+                roots.append(os.path.normpath(v))
+        roots += [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"]
+    else:
+        roots += [os.path.expanduser(p) for p in (
+            "~/.steam/steam", "~/.local/share/Steam",
+            "~/.var/app/com.valvesoftware.Steam/.local/share/Steam",  # Flatpak
+        )]
+    seen, out = set(), []
+    for r in roots:  # без повторов (Windows не различает регистр), порядок сохраняется
+        k = os.path.normcase(r)
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
 def steam_library_dirs():
-    """Папки Factorio во всех библиотеках Steam (по libraryfolders.vdf)."""
+    """Папки Factorio во всех библиотеках Steam (по libraryfolders.vdf каждого найденного Steam)."""
     out = []
-    for steam in (r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"):
+    for steam in steam_roots():
+        out.append(os.path.join(steam, "steamapps", "common", "Factorio"))  # основная библиотека
         vdf = os.path.join(steam, "steamapps", "libraryfolders.vdf")
         try:
             with open(vdf, encoding="utf-8", errors="ignore") as f:
                 for p in re.findall(r'"path"\s+"([^"]+)"', f.read()):
-                    out.append(os.path.join(p.replace("\\\\", "\\"), "steamapps", "common", "Factorio"))
+                    out.append(os.path.join(os.path.normpath(p.replace("\\\\", "\\")), "steamapps", "common", "Factorio"))
         except OSError:
             pass
     return out
 
 
+def uninstall_dirs():
+    """Установки Factorio не из Steam (factorio.com, GOG): ключи Uninstall в реестре, DisplayName с «Factorio»."""
+    if os.name != "nt":
+        return []
+    import winreg
+    out = []
+    base = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, base),
+                      (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                      (winreg.HKEY_CURRENT_USER, base)):
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                i = 0
+                while True:
+                    try:
+                        sub = winreg.EnumKey(k, i)
+                    except OSError:
+                        break
+                    i += 1
+                    name = _reg_value(hive, key + "\\" + sub, "DisplayName") or ""
+                    if "factorio" in name.lower() and "mod manager" not in name.lower():
+                        loc = _reg_value(hive, key + "\\" + sub, "InstallLocation")
+                        if loc:
+                            out.append(os.path.normpath(loc.strip('"')))
+        except OSError:
+            pass
+    return out
+
+
+def running_game_dirs():
+    """Папка игры по пути запущенного factorio.exe (…\\bin\\x64\\factorio.exe → три уровня вверх)."""
+    exes = []
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            psapi, k32 = ctypes.WinDLL("psapi"), ctypes.WinDLL("kernel32")
+            arr = (wintypes.DWORD * 4096)()
+            got = wintypes.DWORD()
+            if psapi.EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(got)):
+                for pid in arr[:got.value // ctypes.sizeof(wintypes.DWORD)]:
+                    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                    if not h:
+                        continue
+                    try:
+                        buf = ctypes.create_unicode_buffer(1024)
+                        n = wintypes.DWORD(len(buf))
+                        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) and \
+                                os.path.basename(buf.value).lower() == "factorio.exe":
+                            exes.append(buf.value)
+                    finally:
+                        k32.CloseHandle(h)
+        except Exception:
+            pass
+    elif os.path.isdir("/proc"):
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    exe = os.readlink(f"/proc/{pid}/exe")
+                    if os.path.basename(exe) == "factorio":
+                        exes.append(exe)
+                except OSError:
+                    pass
+    return [os.path.dirname(os.path.dirname(os.path.dirname(e))) for e in exes]
+
+
+DETECT_LOG = []  # где искали игру при последнем поиске — для журнала и окна «Игра не найдена»
+
+
+def game_dir_candidates():
+    """Все места, где может быть игра, по порядку надёжности; GAME_DIR_CANDIDATES — последний запасной вариант."""
+    groups = [("process", running_game_dirs), ("steam", steam_library_dirs),
+              ("registry", uninstall_dirs), ("fallback", lambda: GAME_DIR_CANDIDATES)]
+    seen, out = set(), []
+    for src, fn in groups:
+        try:
+            dirs = fn()
+        except Exception as e:
+            print(f"[detect] {src}: ошибка {e}")
+            dirs = []
+        for d in dirs:
+            k = os.path.normcase(os.path.normpath(d))
+            if k not in seen:
+                seen.add(k)
+                out.append((src, d))
+    return out
+
+
 def detect_game_version(game_dir=None):
-    dirs = [game_dir] if game_dir else steam_library_dirs() + GAME_DIR_CANDIDATES
-    for d in dirs:
+    if game_dir:
+        cands = [("manual", game_dir)]
+    else:
+        cands = game_dir_candidates()
+        DETECT_LOG.clear()
+    for src, d in cands:
         info = read_json(os.path.join(d, "data", "base", "info.json"))
-        if info and info.get("version"):
+        ok = bool(info and info.get("version"))
+        if not game_dir:
+            DETECT_LOG.append({"source": src, "path": d, "found": ok})
+        if ok:
+            print(f"[detect] игра найдена ({src}): {d}, версия {info['version']}")
             return ".".join(info["version"].split(".")[:2]), d
+    if not game_dir:
+        print("[detect] игра не найдена. Проверены папки:\n  " + "\n  ".join(f"[{s}] {d}" for s, d in cands))
     return None, None
+
+
+def game_dir_ok(d):
+    return bool(d) and os.path.isfile(os.path.join(d, "data", "base", "info.json"))
 
 
 def detect_data_dir(game_dir):
@@ -235,6 +376,15 @@ def load_config():
         cfg.setdefault("data_dir", data_dir)
         cfg.setdefault("game_dir", game_dir or "")
         cfg.setdefault("factorio_versions", [v or "2.0"])
+    elif not game_dir_ok(cfg.get("game_dir")):
+        # конфиг от старой версии, где игра не нашлась (Steam не в Program Files): ищем снова
+        v, game_dir = detect_game_version()
+        if game_dir:
+            cfg["game_dir"] = game_dir
+            if not os.path.isdir(cfg["mods_dir"]):  # папку модов меняем, только если старой нет
+                data_dir = detect_data_dir(game_dir) or DEFAULT_DATA_DIR
+                cfg["data_dir"], cfg["mods_dir"] = data_dir, os.path.join(data_dir, "mods")
+            write_json(CONFIG_PATH, {k: x for k, x in cfg.items() if k != "credentials_from_game"})
     cfg.setdefault("data_dir", os.path.dirname(os.path.normpath(cfg["mods_dir"])))
     cfg.setdefault("game_dir", "")
     cfg.setdefault("username", "")
@@ -266,6 +416,8 @@ def save_config():
 def public_config():
     c = {k: v for k, v in CFG.items() if k != "token"}
     c["has_token"] = bool(CFG.get("token"))
+    c["game_found"] = game_dir_ok(CFG.get("game_dir"))
+    c["detect_log"] = DETECT_LOG
     c["lang_effective"] = effective_lang()
     return c
 
@@ -1611,7 +1763,8 @@ class Handler(BaseHTTPRequestHandler):
                     v, gd = detect_game_version()
                 data_dir = detect_data_dir(gd) if gd else None
                 return self._send(200, {"version": v, "game_dir": gd, "data_dir": data_dir,
-                                        "mods_dir": os.path.join(data_dir, "mods") if data_dir else None})
+                                        "mods_dir": os.path.join(data_dir, "mods") if data_dir else None,
+                                        "detect_log": DETECT_LOG})
             if p == "/api/browse":
                 return self._send(200, {"path": pick_folder(b.get("initial") or "")})
             if p == "/api/portal/refresh":
