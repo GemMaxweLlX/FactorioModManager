@@ -1,0 +1,92 @@
+# Сборка Factorio Mod Manager (Rust + Tauri) под Windows и Linux.
+# - push в main и pull request: тесты и release-сборка на обеих системах;
+# - тег v* (например, v2.0.0): установщики и черновик релиза на GitHub —
+#   Windows: *-setup.exe (NSIS), Linux: .deb и .AppImage. Опубликовать черновик — вручную, после проверки.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            bundles: nsis
+          - name: Linux
+            # 22.04: AppImage, собранный на старой glibc, запускается и на новых дистрибутивах
+            os: ubuntu-22.04
+            bundles: deb,appimage
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # черновик релиза по тегу
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev patchelf file
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Build
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        working-directory: src-tauri
+        run: cargo build --release --locked
+
+      - name: Upload exe (Windows)
+        if: ${{ runner.os == 'Windows' && !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FactorioModManager-windows
+          path: |
+            src-tauri/target/release/FactorioModManager.exe
+            src-tauri/target/release/WebView2Loader.dll
+          if-no-files-found: ignore
+
+      - name: Upload binary (Linux)
+        if: ${{ runner.os == 'Linux' && !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FactorioModManager-linux
+          path: src-tauri/target/release/FactorioModManager
+
+      - name: Installers and draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Factorio Mod Manager ${{ github.ref_name }}
+          releaseBody: |
+            Windows: `*-setup.exe` (без прав администратора). Linux: `.deb` или `.AppImage`.
+            Что нового — в истории коммитов.
+          releaseDraft: true
+          args: --bundles ${{ matrix.bundles }}

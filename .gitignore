@@ -3,13 +3,11 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.github/
 !/README.md
 !/LICENSE
-!/requirements.txt
-!/app.py
 !/index.html
-!/run.bat
-!/build.bat
+!/build.ps1
 !/i18n/
 !/docs/
 !/build_assets/
@@ -19,11 +17,9 @@
 /src-tauri/target/
 /src-tauri/gen/
 
-# внутри build_assets — только скрипты и иконка
+# внутри build_assets — скрипты переводов и иконка
 /build_assets/*
 !/build_assets/fmm.ico
-!/build_assets/prune.py
-!/build_assets/setup_app.py
 !/build_assets/i18n_table.py
 !/build_assets/make_i18n.py
 !/build_assets/strings_ru.json
