@@ -10,6 +10,7 @@
 !/index.html
 !/run.bat
 !/build.bat
+!/build.ps1
 !/i18n/
 !/docs/
 !/build_assets/
