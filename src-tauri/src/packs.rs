@@ -476,7 +476,7 @@ pub fn import(path: &str) -> Result<Value, String> {
 pub fn export(key: &str) -> Result<Value, String> {
     let (inst, pack) = find(key)?;
     let file = sv(&pack, "file");
-    let Some(dest) = rfd::FileDialog::new().set_title("Сохранить модпак").set_file_name(&file).add_filter("Модпак Factorio", &["zip"]).save_file() else {
+    let Some(dest) = crate::dialogs::save_zip("Сохранить модпак", &file) else {
         return Ok(json!({"saved": null}));
     };
     fs::copy(inst.mods_dir.join(&file), &dest).map_err(|e| e.to_string())?;

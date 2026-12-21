@@ -332,7 +332,7 @@ fn post(p: &str, b: &Value) -> Result<Resp, Error> {
             // путь — из интерфейса, иначе системный диалог выбора файла
             let path = match Some(s(b, "path")).filter(|p| !p.is_empty()) {
                 Some(p) => p.to_string(),
-                None => match rfd::FileDialog::new().set_title("Модпак Factorio (zip)").add_filter("Модпак Factorio", &["zip"]).pick_file() {
+                None => match crate::dialogs::pick_zip("Модпак Factorio (zip)") {
                     Some(p) => p.to_string_lossy().into_owned(),
                     None => return ok(json!({"cancelled": true})),
                 },
@@ -458,9 +458,5 @@ fn settings(b: &Value) {
 
 /// Системный диалог выбора папки.
 fn pick_folder(initial: &str, title: &str) -> String {
-    let mut d = rfd::FileDialog::new().set_title(if title.is_empty() { "Выберите папку" } else { title });
-    if !initial.is_empty() && Path::new(initial).is_dir() {
-        d = d.set_directory(initial);
-    }
-    d.pick_folder().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
+    crate::dialogs::pick_folder(initial, title).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }

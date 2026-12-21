@@ -29,6 +29,10 @@ static FALLBACK_DIRS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .iter()
         .map(|s| s.to_string())
         .collect()
+    } else if cfg!(target_os = "macos") {
+        // на Mac папка игры — factorio.app/Contents (там data/ и config-path.cfg)
+        let h = home().unwrap_or_default();
+        vec!["/Applications/factorio.app/Contents".into(), h.join("Applications/factorio.app/Contents").to_string_lossy().into_owned()]
     } else {
         let h = home().unwrap_or_default();
         vec![h.join("factorio").to_string_lossy().into_owned(), "/opt/factorio".into()]
@@ -38,6 +42,8 @@ static FALLBACK_DIRS: LazyLock<Vec<String>> = LazyLock::new(|| {
 fn exe_rel() -> PathBuf {
     if cfg!(windows) {
         PathBuf::from("bin").join("x64").join("factorio.exe")
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from("MacOS").join("factorio") // относительно factorio.app/Contents
     } else {
         PathBuf::from("bin").join("x64").join("factorio")
     }
@@ -70,7 +76,9 @@ pub fn steam_roots() -> Vec<String> {
         roots.push(r"C:\Program Files (x86)\Steam".into());
         roots.push(r"C:\Program Files\Steam".into());
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    roots.push(home().unwrap_or_default().join("Library/Application Support/Steam").to_string_lossy().into_owned());
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let h = home().unwrap_or_default();
         for p in [".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"] {
@@ -90,7 +98,12 @@ pub fn steam_library_dirs() -> Vec<String> {
     static PATH_RE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r#""path"\s+"([^"]+)""#).unwrap());
     let mut out = Vec::new();
     for steam in steam_roots() {
-        let lib = |p: &str| Path::new(p).join("steamapps").join("common").join("Factorio").to_string_lossy().into_owned();
+        let lib = |p: &str| {
+            let d = Path::new(p).join("steamapps").join("common").join("Factorio");
+            // на Mac в библиотеке Steam лежит factorio.app
+            let d = if cfg!(target_os = "macos") { d.join("factorio.app").join("Contents") } else { d };
+            d.to_string_lossy().into_owned()
+        };
         out.push(lib(&steam));
         let vdf = Path::new(&steam).join("steamapps").join("libraryfolders.vdf");
         if let Ok(b) = std::fs::read(vdf) {
@@ -163,7 +176,17 @@ pub fn running_exes() -> Vec<PathBuf> {
             }
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    if let Ok(o) = std::process::Command::new("ps").args(["-axo", "comm="]).output() {
+        // на macOS comm — полный путь к исполняемому файлу
+        for line in String::from_utf8_lossy(&o.stdout).lines() {
+            let p = PathBuf::from(line.trim());
+            if p.file_name().map(|f| f == "factorio").unwrap_or(false) {
+                out.push(p);
+            }
+        }
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     if let Ok(rd) = std::fs::read_dir("/proc") {
         for e in rd.flatten() {
             if e.file_name().to_string_lossy().chars().all(|c| c.is_ascii_digit()) {
@@ -197,11 +220,13 @@ pub fn factorio_running() -> bool {
     !running_exes().is_empty()
 }
 
-/// Папка игры по пути запущенной factorio: …/bin/x64/factorio(.exe) → три уровня вверх.
+/// Папка игры по пути запущенной factorio: …/bin/x64/factorio(.exe) → три уровня вверх;
+/// на Mac …/factorio.app/Contents/MacOS/factorio → два уровня вверх (factorio.app/Contents).
 pub fn running_game_dirs() -> Vec<String> {
+    let up = if cfg!(target_os = "macos") { 2 } else { 3 };
     running_exes()
         .into_iter()
-        .filter_map(|e| e.parent()?.parent()?.parent().map(|p| p.to_string_lossy().into_owned()))
+        .filter_map(|e| e.ancestors().nth(up).map(|p| p.to_string_lossy().into_owned()))
         .collect()
 }
 
@@ -278,7 +303,7 @@ pub fn detect_game_version(game_dir: Option<&str>) -> (Option<String>, Option<St
 
 fn replace_vars(v: &str, game_dir: &str) -> String {
     let gd = Path::new(game_dir);
-    v.replace("__PATH__executable__", &gd.join("bin").join("x64").to_string_lossy())
+    v.replace("__PATH__executable__", &game_exe(game_dir).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
         .replace("__PATH__system-write-data__", &default_data_dir().to_string_lossy())
         .replace("__PATH__system-read-data__", &gd.join("data").to_string_lossy())
 }

@@ -31,7 +31,9 @@
 |---|---|
 | **Windows 10 и 11** | Основная платформа, проверено. Окно — системный Microsoft Edge WebView2 (он уже есть в Windows 10 и 11). |
 | **Linux** | Код готов (пути `~/.factorio`, Steam и Flatpak-Steam, `~/.config`), но сборка ещё **не проверялась**. Окно — WebKitGTK. |
-| macOS | Не поддерживается. |
+| **macOS 10.15+** | Код готов (`factorio.app`, Steam в `~/Library/Application Support/Steam`), сборка проверяется в GitHub Actions, но на Mac программа ещё **не запускалась**. Одна сборка для Apple Silicon и Intel. Окно — системный WKWebView. |
+
+**macOS:** программа не подписана сертификатом Apple, поэтому при первом запуске macOS скажет, что не может проверить разработчика. Откройте её правым щелчком → «Открыть» (или «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть»).
 
 Если WebView2 удалён из системы, программа откроется в браузере и подскажет, где взять [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
@@ -39,7 +41,7 @@
 
 Скачайте `Factorio Mod Manager_x.y.z_x64-setup.exe` со страницы релизов и запустите. Права администратора не нужны: программа ставится только для текущего пользователя, создаёт ярлык и появляется в «Параметры → Приложения», откуда её можно удалить.
 
-Настройки, токен, список установок и кэш хранятся в `%APPDATA%\FactorioModManager` (в Linux — `~/.config/FactorioModManager`) и сохраняются при обновлении. Формат `config.json` тот же, что у прежней версии на Python, поэтому настройки переносятся сами.
+Настройки, токен, список установок и кэш хранятся в `%APPDATA%\FactorioModManager` (в Linux — `~/.config/FactorioModManager`, в macOS — `~/Library/Application Support/FactorioModManager`) и сохраняются при обновлении. Формат `config.json` тот же, что у прежней версии на Python, поэтому настройки переносятся сами.
 
 **Обновление со старой версии (Python + Qt):** установщик сам удалит её файлы, ярлыки и запись в «Приложениях». Настройки, токен и модпаки остаются, а старые модпаки можно превратить в архивы одной кнопкой во вкладке «Модпаки».
 
@@ -55,12 +57,12 @@
 
 Программа ищет папку игры в таком порядке:
 
-1. **Запущенная игра** — путь берётся из процесса `factorio.exe` (в Linux — `factorio`). Самый надёжный способ: запустите игру и откройте программу.
-2. **Steam** — путь к Steam берётся из реестра (`HKCU\Software\Valve\Steam` → `SteamPath`, `HKLM\...\Valve\Steam` → `InstallPath`), затем читаются все библиотеки из `steamapps\libraryfolders.vdf`. Поэтому Steam на любом диске находится сам. В Linux — `~/.steam/steam`, `~/.local/share/Steam` и Flatpak.
+1. **Запущенная игра** — путь берётся из процесса `factorio.exe` (в Linux и macOS — `factorio`). Самый надёжный способ: запустите игру и откройте программу.
+2. **Steam** — путь к Steam берётся из реестра (`HKCU\Software\Valve\Steam` → `SteamPath`, `HKLM\...\Valve\Steam` → `InstallPath`), затем читаются все библиотеки из `steamapps\libraryfolders.vdf`. Поэтому Steam на любом диске находится сам. В Linux — `~/.steam/steam`, `~/.local/share/Steam` и Flatpak; в macOS — `~/Library/Application Support/Steam`.
 3. **Версии не из Steam** (factorio.com, GOG) — по записям об установленных программах в реестре (`...\CurrentVersion\Uninstall`).
-4. **Стандартные папки** — `C:\Program Files\Factorio`, `D:\SteamLibrary\...` и т. п.
+4. **Стандартные папки** — `C:\Program Files\Factorio`, `D:\SteamLibrary\...` и т. п. В macOS — `/Applications/factorio.app`.
 
-Папка игры — та, где лежат `bin\x64\factorio.exe` и `data\base\info.json`. Папку модов программа определяет по `config-path.cfg` и `config.ini` игры, обычно это `%APPDATA%\Factorio\mods`.
+Папка игры — та, где лежат `bin\x64\factorio.exe` и `data\base\info.json`. В macOS это `factorio.app/Contents` (там `MacOS/factorio` и `data`). Папку модов программа определяет по `config-path.cfg` и `config.ini` игры, обычно это `%APPDATA%\Factorio\mods`.
 
 **Что делать, если не нашлась:**
 
@@ -116,6 +118,16 @@ my-pack_1.0.0.zip
 
 Для отладки без окна: `FactorioModManager.exe --server` (только сервер, адрес в консоли) или `--browser` (открыть в браузере). Переменная `FMM_APP_DIR` задаёт отдельную папку настроек — удобно, чтобы не трогать свои.
 
+### macOS (не проверялось)
+
+Нужны Xcode Command Line Tools (`xcode-select --install`) и Rust. Универсальная сборка для Apple Silicon и Intel:
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+cargo install tauri-cli --version "^2" --locked
+cd src-tauri && cargo tauri build --target universal-apple-darwin --bundles app,dmg
+```
+
 ### Linux (не проверялось)
 
 ```bash
@@ -164,7 +176,7 @@ Factorio — товарный знак Wube Software. Этот проект не
 
 **Factorio Mod Manager** is a standalone mod manager for Factorio with a UI modelled on the in-game Mods window. Enable/disable mods (required dependencies get enabled automatically, `base` always stays on), check and install updates (three downloads at once), browse and install mods from mods.factorio.com with dependencies, and launch the game with the right set of mods. It finds every Factorio install on the computer (e.g. Steam 2.0 and a portable 1.1) and switches between them in one click. Modpacks are real Factorio mods — `name_version.zip` with only `info.json` and an icon — so the game understands them and they can be shared or uploaded to the portal; the author field is `<your nickname>, FactorioModManager`. The game's fonts, background and sounds are used at runtime (no game assets are shipped). Translated into English, Russian, Ukrainian, German, Polish and Spanish.
 
-- **Platforms:** Windows 10/11 (WebView2). Linux code is in place (WebKitGTK) but the build is not tested yet.
+- **Platforms:** Windows 10/11 (WebView2). Linux (WebKitGTK) and macOS 10.15+ (WKWebView, universal Apple Silicon + Intel) are built in GitHub Actions but not tested on real machines yet. The macOS app is not signed by Apple: open it with right-click → Open the first time.
 - **Install:** run the `*-setup.exe` from Releases (per-user, no admin rights).
 - **Game not found?** The app looks at the running `factorio.exe`, Steam libraries (Steam path from the registry), the Uninstall registry keys (factorio.com, GOG) and common folders. If that fails, pick the folder in the "Game not found" dialog or in Settings; `fmm.log` in `%APPDATA%\FactorioModManager` lists where it looked.
 - **Build:** Rust + Tauri 2. `.\build.ps1` builds the exe, `.\build.ps1 -Installer` the NSIS installer (needs `cargo install tauri-cli`). See the Russian section above for toolchain details.

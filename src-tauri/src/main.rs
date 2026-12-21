@@ -8,6 +8,7 @@
 
 mod config;
 mod detect;
+mod dialogs;
 mod installs;
 mod jobs;
 mod mods;
@@ -102,6 +103,11 @@ fn run_window(url: &str) -> Result<(), String> {
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = server::ON_SHUTDOWN.set(Box::new(move || handle.exit(0)));
+            // системные диалоги на macOS — только из главного потока окна
+            let main_handle = app.handle().clone();
+            let _ = dialogs::MAIN_THREAD.set(Box::new(move |job| {
+                let _ = main_handle.run_on_main_thread(job);
+            }));
             let local = local.clone();
             let win = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(start.clone()))
                 .title(APP_NAME)
