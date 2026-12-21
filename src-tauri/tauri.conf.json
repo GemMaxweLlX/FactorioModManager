@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Factorio Mod Manager",
+  "version": "2.0.0",
+  "identifier": "com.factoriomodmanager.app",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../build_assets/fmm.ico"],
+    "category": "Game",
+    "shortDescription": "Менеджер модов Factorio",
+    "license": "GPL-3.0-or-later",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Russian", "English", "Ukrainian", "German", "Polish", "Spanish"]
+      }
+    }
+  }
+}

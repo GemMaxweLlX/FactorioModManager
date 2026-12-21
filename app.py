@@ -144,27 +144,168 @@ def version_ok(ver, op, req):
 
 
 # ---------------------------------------------------------------- config
+def _reg_value(hive, key, name):
+    """Значение из реестра Windows или None."""
+    try:
+        import winreg
+        with winreg.OpenKey(hive, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except (OSError, ImportError):
+        return None
+
+
+def steam_roots():
+    """Папки, где может стоять сам Steam: из реестра, затем стандартные."""
+    roots = []
+    if os.name == "nt":
+        import winreg
+        for hive, key, val in (
+            (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+        ):
+            v = _reg_value(hive, key, val)
+            if v:
+                roots.append(os.path.normpath(v))
+        roots += [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"]
+    else:
+        roots += [os.path.expanduser(p) for p in (
+            "~/.steam/steam", "~/.local/share/Steam",
+            "~/.var/app/com.valvesoftware.Steam/.local/share/Steam",  # Flatpak
+        )]
+    seen, out = set(), []
+    for r in roots:  # без повторов (Windows не различает регистр), порядок сохраняется
+        k = os.path.normcase(r)
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
 def steam_library_dirs():
-    """Папки Factorio во всех библиотеках Steam (по libraryfolders.vdf)."""
+    """Папки Factorio во всех библиотеках Steam (по libraryfolders.vdf каждого найденного Steam)."""
     out = []
-    for steam in (r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"):
+    for steam in steam_roots():
+        out.append(os.path.join(steam, "steamapps", "common", "Factorio"))  # основная библиотека
         vdf = os.path.join(steam, "steamapps", "libraryfolders.vdf")
         try:
             with open(vdf, encoding="utf-8", errors="ignore") as f:
                 for p in re.findall(r'"path"\s+"([^"]+)"', f.read()):
-                    out.append(os.path.join(p.replace("\\\\", "\\"), "steamapps", "common", "Factorio"))
+                    out.append(os.path.join(os.path.normpath(p.replace("\\\\", "\\")), "steamapps", "common", "Factorio"))
         except OSError:
             pass
     return out
 
 
+def uninstall_dirs():
+    """Установки Factorio не из Steam (factorio.com, GOG): ключи Uninstall в реестре, DisplayName с «Factorio»."""
+    if os.name != "nt":
+        return []
+    import winreg
+    out = []
+    base = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, base),
+                      (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                      (winreg.HKEY_CURRENT_USER, base)):
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                i = 0
+                while True:
+                    try:
+                        sub = winreg.EnumKey(k, i)
+                    except OSError:
+                        break
+                    i += 1
+                    name = _reg_value(hive, key + "\\" + sub, "DisplayName") or ""
+                    if "factorio" in name.lower() and "mod manager" not in name.lower():
+                        loc = _reg_value(hive, key + "\\" + sub, "InstallLocation")
+                        if loc:
+                            out.append(os.path.normpath(loc.strip('"')))
+        except OSError:
+            pass
+    return out
+
+
+def running_game_dirs():
+    """Папка игры по пути запущенного factorio.exe (…\\bin\\x64\\factorio.exe → три уровня вверх)."""
+    exes = []
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            psapi, k32 = ctypes.WinDLL("psapi"), ctypes.WinDLL("kernel32")
+            arr = (wintypes.DWORD * 4096)()
+            got = wintypes.DWORD()
+            if psapi.EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(got)):
+                for pid in arr[:got.value // ctypes.sizeof(wintypes.DWORD)]:
+                    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                    if not h:
+                        continue
+                    try:
+                        buf = ctypes.create_unicode_buffer(1024)
+                        n = wintypes.DWORD(len(buf))
+                        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) and \
+                                os.path.basename(buf.value).lower() == "factorio.exe":
+                            exes.append(buf.value)
+                    finally:
+                        k32.CloseHandle(h)
+        except Exception:
+            pass
+    elif os.path.isdir("/proc"):
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    exe = os.readlink(f"/proc/{pid}/exe")
+                    if os.path.basename(exe) == "factorio":
+                        exes.append(exe)
+                except OSError:
+                    pass
+    return [os.path.dirname(os.path.dirname(os.path.dirname(e))) for e in exes]
+
+
+DETECT_LOG = []  # где искали игру при последнем поиске — для журнала и окна «Игра не найдена»
+
+
+def game_dir_candidates():
+    """Все места, где может быть игра, по порядку надёжности; GAME_DIR_CANDIDATES — последний запасной вариант."""
+    groups = [("process", running_game_dirs), ("steam", steam_library_dirs),
+              ("registry", uninstall_dirs), ("fallback", lambda: GAME_DIR_CANDIDATES)]
+    seen, out = set(), []
+    for src, fn in groups:
+        try:
+            dirs = fn()
+        except Exception as e:
+            print(f"[detect] {src}: ошибка {e}")
+            dirs = []
+        for d in dirs:
+            k = os.path.normcase(os.path.normpath(d))
+            if k not in seen:
+                seen.add(k)
+                out.append((src, d))
+    return out
+
+
 def detect_game_version(game_dir=None):
-    dirs = [game_dir] if game_dir else steam_library_dirs() + GAME_DIR_CANDIDATES
-    for d in dirs:
+    if game_dir:
+        cands = [("manual", game_dir)]
+    else:
+        cands = game_dir_candidates()
+        DETECT_LOG.clear()
+    for src, d in cands:
         info = read_json(os.path.join(d, "data", "base", "info.json"))
-        if info and info.get("version"):
+        ok = bool(info and info.get("version"))
+        if not game_dir:
+            DETECT_LOG.append({"source": src, "path": d, "found": ok})
+        if ok:
+            print(f"[detect] игра найдена ({src}): {d}, версия {info['version']}")
             return ".".join(info["version"].split(".")[:2]), d
+    if not game_dir:
+        print("[detect] игра не найдена. Проверены папки:\n  " + "\n  ".join(f"[{s}] {d}" for s, d in cands))
     return None, None
+
+
+def game_dir_ok(d):
+    return bool(d) and os.path.isfile(os.path.join(d, "data", "base", "info.json"))
 
 
 def detect_data_dir(game_dir):
@@ -235,6 +376,15 @@ def load_config():
         cfg.setdefault("data_dir", data_dir)
         cfg.setdefault("game_dir", game_dir or "")
         cfg.setdefault("factorio_versions", [v or "2.0"])
+    elif not game_dir_ok(cfg.get("game_dir")):
+        # конфиг от старой версии, где игра не нашлась (Steam не в Program Files): ищем снова
+        v, game_dir = detect_game_version()
+        if game_dir:
+            cfg["game_dir"] = game_dir
+            if not os.path.isdir(cfg["mods_dir"]):  # папку модов меняем, только если старой нет
+                data_dir = detect_data_dir(game_dir) or DEFAULT_DATA_DIR
+                cfg["data_dir"], cfg["mods_dir"] = data_dir, os.path.join(data_dir, "mods")
+            write_json(CONFIG_PATH, {k: x for k, x in cfg.items() if k != "credentials_from_game"})
     cfg.setdefault("data_dir", os.path.dirname(os.path.normpath(cfg["mods_dir"])))
     cfg.setdefault("game_dir", "")
     cfg.setdefault("username", "")
@@ -266,6 +416,8 @@ def save_config():
 def public_config():
     c = {k: v for k, v in CFG.items() if k != "token"}
     c["has_token"] = bool(CFG.get("token"))
+    c["game_found"] = game_dir_ok(CFG.get("game_dir"))
+    c["detect_log"] = DETECT_LOG
     c["lang_effective"] = effective_lang()
     return c
 
@@ -802,8 +954,10 @@ _job_queue = []
 
 
 FINISHED = ("done", "error", "skipped", "cancelled")
-BATCH = {"total": 0, "done": 0, "errors": 0, "current": None, "after": None}
+BATCH = {"total": 0, "done": 0, "errors": 0, "running": [], "after": None}
 CANCEL = threading.Event()
+DOWNLOAD_WORKERS = 3  # сколько модов качается одновременно: моды маленькие, больше всего времени уходит на ожидание портала
+_deps_lock = threading.Lock()  # параллельные загрузки не должны дважды поставить в очередь одну зависимость
 
 
 class Cancelled(Exception):
@@ -819,7 +973,7 @@ def new_job(kind, name, version=None, auto=False):
     job = {"id": jid, "kind": kind, "name": name, "version": version, "state": "queued",
            "progress": 0.0, "message": "В очереди", "auto": auto, "created": time.time()}
     with _job_cv:
-        if not _job_queue and BATCH["current"] is None:
+        if not _job_queue and not BATCH["running"]:
             BATCH.update(total=0, done=0, errors=0, auth_error=None)  # новая партия загрузок
             for j in list(JOB_ORDER):
                 if JOBS[j]["state"] in FINISHED:
@@ -835,11 +989,14 @@ def new_job(kind, name, version=None, auto=False):
 
 def jobs_snapshot():
     with _job_cv:
-        cur = JOBS.get(BATCH["current"]) if BATCH["current"] else None
+        running = [JOBS[j] for j in BATCH["running"] if j in JOBS]
+        # для полосы загрузки — тот, что идёт дольше всех (первый запущенный)
+        cur = running[0] if running else None
         return {"jobs": [{k: v for k, v in JOBS[j].items() if not k.startswith("_")} for j in JOB_ORDER[-300:]],
                 "batch": {k: BATCH[k] for k in ("total", "done", "errors")},
                 "auth_error": BATCH.get("auth_error"),
                 "current": {k: v for k, v in cur.items() if not k.startswith("_")} if cur else None,
+                "running": len(running),
                 "active": bool(_job_queue) or cur is not None}
 
 
@@ -850,7 +1007,7 @@ def cancel_jobs():
             BATCH["done"] += 1
         _job_queue.clear()
         BATCH["after"] = None
-        if BATCH["current"]:
+        if BATCH["running"]:
             CANCEL.set()
 
 
@@ -872,17 +1029,51 @@ def remember_releases(portal_items):
             _RELEASES[name] = (now, item.get("releases") or [])
 
 
-def get_releases(name):
-    """Список релизов мода: из кэша проверки обновлений, иначе лёгкий запрос namelist (без changelog)."""
+def _cached_releases(name):
     with lock:
         c = _RELEASES.get(name)
-    if c and time.time() - c[0] < 1800:
-        return c[1]
-    items = portal_batch([name])
-    if name not in items:
+    return c[1] if c and time.time() - c[0] < 1800 else None
+
+
+def get_releases(name):
+    """Список релизов мода: из кэша проверки обновлений, иначе лёгкий запрос namelist (без changelog).
+    Запрос берёт сразу и все моды из очереди загрузок, чьих версий ещё нет, — следующим запрашивать уже не нужно."""
+    rels = _cached_releases(name)
+    if rels is not None:
+        return rels
+    with _prefetch_lock:  # если общий запрос уже идёт — дождаться его, а не спрашивать портал отдельно
+        if _cached_releases(name) is None:
+            _prefetch_releases(extra=[name], quiet=False)
+    rels = _cached_releases(name)
+    if rels is None:
         raise RuntimeError(f"Мод «{name}» не найден на портале")
-    remember_releases(items)
-    return items[name].get("releases") or []
+    return rels
+
+
+_prefetch_lock = threading.Lock()
+
+
+def prefetch_releases():
+    """Версии всех модов из очереди — одним пакетным запросом к порталу вместо запроса на каждый мод."""
+    with _prefetch_lock:
+        _prefetch_releases()
+
+
+def _prefetch_releases(extra=(), quiet=True):
+    with _job_cv:
+        names = [JOBS[j]["name"] for j in _job_queue + BATCH["running"]
+                 if j in JOBS and JOBS[j]["kind"] in ("install", "update", "download")]
+    need = sorted({n for n in list(extra) + names if _cached_releases(n) is None})
+    if not need or (quiet and len(need) < 2):
+        return  # один мод get_releases запросит сам, когда до него дойдёт очередь
+    try:
+        remember_releases(portal_batch(need))
+        if len(need) > 1:
+            print(f"[jobs] версии {len(need)} модов получены одним запросом")
+    except Exception as e:
+        if not quiet:
+            raise
+        print(f"[jobs] предзагрузка версий не удалась: {e}")  # не страшно: каждый мод запросит свои версии сам
 
 
 def pick_release(name, version=None):
@@ -899,6 +1090,12 @@ def pick_release(name, version=None):
 
 def queue_missing_deps(deps, parent):
     """После скачивания: поставить в очередь недостающие/устаревшие обязательные зависимости."""
+    with _deps_lock:
+        _queue_missing_deps(deps, parent)
+    prefetch_releases()  # версии новых зависимостей — тоже одним запросом
+
+
+def _queue_missing_deps(deps, parent):
     installed = {m["name"]: m["version"] for m in scan_mods()}
     with _job_cv:
         queued = {j["name"] for j in JOBS.values() if j["state"] not in FINISHED}
@@ -1184,25 +1381,46 @@ def run_job(job):
         job.pop("_rel", None)
 
 
+def _next_job():
+    """Следующая задача из очереди; мод, который уже качается в другом потоке, пропускаем — дойдём до него позже."""
+    busy = {JOBS[j]["name"] for j in BATCH["running"] if j in JOBS}
+    for i, jid in enumerate(_job_queue):
+        if jid not in JOBS or JOBS[jid]["name"] not in busy:
+            return _job_queue.pop(i)
+    return None
+
+
 def job_worker():
     while True:
         with _job_cv:
-            while not _job_queue:
+            while True:
+                jid = _job_queue and _next_job()
+                if jid:
+                    break
                 _job_cv.wait()
-            jid = _job_queue.pop(0)
             job = JOBS.get(jid)
-            BATCH["current"] = jid
+            BATCH["running"].append(jid)
+            # началась партия загрузок — сразу берём версии всей очереди. Замок занимаем, пока очередь
+            # ещё у нас: другие потоки в get_releases дождутся общего запроса, а не пойдут на портал сами
+            first = len(BATCH["running"]) == 1 and _prefetch_lock.acquire(blocking=False)
+        if first:
+            try:
+                _prefetch_releases()
+            finally:
+                _prefetch_lock.release()
         if job:
             run_job(job)
         after = None
         with _job_cv:
-            BATCH["current"] = None
+            BATCH["running"].remove(jid)
             BATCH["done"] += 1
             if job and job["state"] == "error":
                 BATCH["errors"] += 1
-            CANCEL.clear()
-            if not _job_queue and BATCH["after"]:
+            if not BATCH["running"]:
+                CANCEL.clear()  # отмена действует, пока не остановятся все текущие загрузки
+            if not _job_queue and not BATCH["running"] and BATCH["after"]:
                 after, BATCH["after"] = BATCH["after"], None
+            _job_cv.notify_all()  # освободился мод — другой поток может взять пропущенную задачу
         if after:  # действие после загрузок, например запуск игры с модпаком
             try:
                 after()
@@ -1240,7 +1458,8 @@ def set_enabled(names, enabled):
         for rec in scan_mods():
             states.setdefault(rec["name"], True)
         for n in names:
-            states[n] = bool(enabled)
+            if n != "base":  # base всегда включён
+                states[n] = bool(enabled)
         write_mod_list(states)
 
 
@@ -1335,7 +1554,7 @@ def apply_pack(name):
     with lock:
         states = read_mod_list()
         for m in scan_mods():
-            states[m["name"]] = m["name"] in want
+            states[m["name"]] = m["name"] in want or m["name"] == "base"
         for n in DLC_MODS:
             states[n] = n in want
         write_mod_list(states)
@@ -1556,7 +1775,8 @@ class Handler(BaseHTTPRequestHandler):
                 with lock:
                     states = read_mod_list()
                     for n, v in (b.get("states") or {}).items():
-                        states[n] = bool(v)
+                        if n != "base":  # base всегда включён
+                            states[n] = bool(v)
                     write_mod_list(states)
                     CFG.pop("active_pack", None)
                 return self._send(200, {"ok": True})
@@ -1611,7 +1831,8 @@ class Handler(BaseHTTPRequestHandler):
                     v, gd = detect_game_version()
                 data_dir = detect_data_dir(gd) if gd else None
                 return self._send(200, {"version": v, "game_dir": gd, "data_dir": data_dir,
-                                        "mods_dir": os.path.join(data_dir, "mods") if data_dir else None})
+                                        "mods_dir": os.path.join(data_dir, "mods") if data_dir else None,
+                                        "detect_log": DETECT_LOG})
             if p == "/api/browse":
                 return self._send(200, {"path": pick_folder(b.get("initial") or "")})
             if p == "/api/portal/refresh":
@@ -1774,7 +1995,8 @@ def main():
         threading.Thread(target=_parent_watchdog, args=(_arg("--parent"),), daemon=True).start()
     srv =ThreadingHTTPServer(("127.0.0.1", port), Handler)
     port = srv.server_address[1]
-    threading.Thread(target=job_worker, daemon=True).start()
+    for _ in range(DOWNLOAD_WORKERS):
+        threading.Thread(target=job_worker, daemon=True).start()
     url = f"http://127.0.0.1:{port}/"
     print(f"Factorio Mod Manager: {url}")
 

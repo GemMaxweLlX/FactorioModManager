@@ -13,6 +13,11 @@
 !/i18n/
 !/docs/
 !/build_assets/
+!/src-tauri/
+
+# Rust: сборка и файлы, которые Tauri создаёт сам
+/src-tauri/target/
+/src-tauri/gen/
 
 # внутри build_assets — только скрипты и иконка
 /build_assets/*
