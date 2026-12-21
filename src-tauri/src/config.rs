@@ -47,6 +47,8 @@ pub fn app_dir() -> &'static Path {
         }
         let base = if cfg!(windows) {
             std::env::var_os("APPDATA").map(PathBuf::from)
+        } else if cfg!(target_os = "macos") {
+            home().map(|h| h.join("Library").join("Application Support"))
         } else {
             std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home().map(|h| h.join(".config")))
         };

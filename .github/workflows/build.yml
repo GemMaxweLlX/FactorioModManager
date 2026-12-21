@@ -1,7 +1,7 @@
 # Сборка Factorio Mod Manager (Rust + Tauri) под Windows и Linux.
-# - push в main и pull request: тесты и release-сборка на обеих системах;
+# - push в main и pull request: тесты и release-сборка на Windows, Linux и macOS;
 # - тег v* (например, v2.0.0): установщики и черновик релиза на GitHub —
-#   Windows: *-setup.exe (NSIS), Linux: .deb и .AppImage. Опубликовать черновик — вручную, после проверки.
+#   Windows: *-setup.exe (NSIS), Linux: .deb и .AppImage, macOS: универсальный .dmg (Apple Silicon + Intel). Опубликовать черновик — вручную, после проверки.
 name: build
 
 on:
@@ -27,11 +27,16 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            bundles: nsis
+            tauri_args: --bundles nsis
           - name: Linux
             # 22.04: AppImage, собранный на старой glibc, запускается и на новых дистрибутивах
             os: ubuntu-22.04
-            bundles: deb,appimage
+            tauri_args: --bundles deb,appimage
+          - name: macOS
+            os: macos-latest
+            # одна программа для Apple Silicon и Intel
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            tauri_args: --target universal-apple-darwin --bundles app,dmg
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write # черновик релиза по тегу
@@ -46,6 +51,8 @@ jobs:
             librsvg2-dev libssl-dev libxdo-dev patchelf file
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -77,6 +84,13 @@ jobs:
           name: FactorioModManager-linux
           path: src-tauri/target/release/FactorioModManager
 
+      - name: Upload binary (macOS)
+        if: ${{ runner.os == 'macOS' && !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FactorioModManager-macos-arm64
+          path: src-tauri/target/release/FactorioModManager
+
       - name: Installers and draft release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: tauri-apps/tauri-action@v0
@@ -87,6 +101,7 @@ jobs:
           releaseName: Factorio Mod Manager ${{ github.ref_name }}
           releaseBody: |
             Windows: `*-setup.exe` (без прав администратора). Linux: `.deb` или `.AppImage`.
+            macOS: `.dmg` (Apple Silicon и Intel). Программа не подписана Apple: при первом запуске — правый щелчок → «Открыть».
             Что нового — в истории коммитов.
           releaseDraft: true
-          args: --bundles ${{ matrix.bundles }}
+          args: ${{ matrix.tauri_args }}

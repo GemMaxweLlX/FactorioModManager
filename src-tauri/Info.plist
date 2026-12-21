@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS: Tauri добавляет эти ключи к Info.plist программы.
+     Интерфейс открывается с локального сервера программы (http://127.0.0.1) — разрешаем такие адреса
+     в App Transport Security; все остальные соединения по-прежнему только по HTTPS. -->
+<plist version="1.0">
+<dict>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

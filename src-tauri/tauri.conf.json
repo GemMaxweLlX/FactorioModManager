@@ -15,7 +15,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "deb", "appimage"],
+    "targets": ["nsis", "deb", "appimage", "app", "dmg"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "../build_assets/fmm.ico"],
     "category": "Game",
     "shortDescription": "Менеджер модов Factorio",
@@ -31,6 +31,9 @@
     "linux": {
       "deb": { "section": "games" },
       "appimage": { "bundleMediaFramework": false }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
     }
   }
 }
