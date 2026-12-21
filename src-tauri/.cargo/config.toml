@@ -1,0 +1,4 @@
+# GNU-сборка под Windows: стек главного потока по умолчанию 1 МБ, и сборочный скрипт Tauri
+# падает с STATUS_ACCESS_VIOLATION (переполнение стека). 8 МБ хватает с запасом.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-Wl,--stack,8388608"]
