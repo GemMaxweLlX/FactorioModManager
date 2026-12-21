@@ -24,6 +24,7 @@
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": {
         "installMode": "currentUser",
+        "installerHooks": "./windows/hooks.nsh",
         "languages": ["Russian", "English", "Ukrainian", "German", "Polish", "Spanish"]
       }
     }
